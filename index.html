@@ -400,12 +400,12 @@ const DEFAULT_TV_TEMPLATE='안녕하세요! 사당 "{store}" 입니다\n\n{items
 function monomartVendor(){return {id:"monomart",name:"모노마트",kind:"text",emoji:"🚚",storeNames:MONOMART_STORES.slice(),activeStore:0,items:MONOMART_ITEMS.map(n=>({id:uid(),name:n})),checked:{},qty:{},template:DEFAULT_TV_TEMPLATE};}
 /* 인터넷 발주 (카톡 인터넷발주방 1년치에서 뽑은 비원 품목, 자주 시키는 순) */
 const INTERNET_ITEMS=["닭정육","메로","방울토마토","트러플소스","먹태","나짬소스","구운마늘양파 토마토소스","멸균우유","마요네즈","단무지","락교","초생강","홀토마토","케이준 드레싱","그라나파다노","칠리소스","포마스오일","초장","자라 파스타면","오뚜기 치킨파우더","시치미","함초소금","트러플오일","간장","소세지","짜장소스","쇼유라면 스프","황도","냉동딸기","감자샐러드","국거리","부침가루",
-  "카누","우롱차","햇반","맥심 모카골드","레몬시럽","모히또시럽","얼그레이시럽","논알콜시럽","싱하 탄산수","컵라면","짜파게티","참크래커",
-  "고체연료","모닝랩","롤백 미니","롤백 중","볏짚","해동지","포스용지","숯 점화통","짤주머니","정제기 필터","페이퍼타올","두루마리 휴지","1회용 앞치마","수저집","페브리즈","바이오크린콜","방향제","가글","가글컵","탈취제","화장실 세정제"];
+  "카누","우롱차","녹차","햇반","맥심 모카골드","레몬시럽","모히또시럽","얼그레이시럽","논알콜시럽","싱하 탄산수","컵라면","짜파게티","참크래커",
+  "고체연료","모닝랩","롤백 미니","롤백 소","롤백 중","볏짚","해동지","포스용지","숯 점화통","짤주머니","정제기 필터","페이퍼타올","두루마리 휴지","1회용 앞치마","수저집","페브리즈","바이오크린콜","방향제","가글","가글컵","탈취제","화장실 세정제","손세정제(리필용)"];
 const INTERNET_TEMPLATE='{store}\n{items}\n발주해주세요';
 /* 가게별 자주 시키는 품목 (카톡방 1년치 가게별 집계, 많이 시킨 순). 가게 탭을 누르면 이것만 먼저 보임 */
 const INTERNET_STORE_FAVS={
-  "비원":["닭정육","방울토마토","메로","구운마늘양파 토마토소스","마요네즈","홀토마토","고체연료","먹태","나짬소스","초생강","단무지","트러플소스","멸균우유","락교","그라나파다노","케이준 드레싱","칠리소스","모닝랩","자라 파스타면","초장","햇반","포마스오일","오뚜기 치킨파우더","우롱차","카누","함초소금","시치미","롤백 중","볏짚","포스용지","페브리즈","해동지","숯 점화통"],
+  "비원":["닭정육","방울토마토","메로","구운마늘양파 토마토소스","마요네즈","홀토마토","고체연료","먹태","나짬소스","초생강","단무지","트러플소스","멸균우유","락교","그라나파다노","케이준 드레싱","칠리소스","모닝랩","자라 파스타면","초장","햇반","포마스오일","오뚜기 치킨파우더","우롱차","녹차","카누","함초소금","시치미","롤백 중","롤백 소","볏짚","포스용지","페브리즈","해동지","숯 점화통","손세정제(리필용)"],
   "하제":["방울토마토","고체연료","초생강","트러플소스","락교","단무지","먹태","햇반","나짬소스","해동지","자라 파스타면","닭정육","포스용지","칠리소스","가글","카누","수저집","케이준 드레싱","마요네즈","그라나파다노"],
   "시오리":["닭정육","구운마늘양파 토마토소스","홀토마토","먹태","초장","자라 파스타면","고체연료","칠리소스","나짬소스","감자샐러드","햇반","오뚜기 치킨파우더","포스용지","마요네즈","모닝랩","국거리","참크래커","수저집","가글","롤백 미니","컵라면","카누"],
   "룸":["방울토마토","닭정육","먹태","햇반","고체연료","포스용지","마요네즈","나짬소스","자라 파스타면","칠리소스","오뚜기 치킨파우더"],
@@ -461,7 +461,8 @@ const ITEM_SYNONYMS=[
   ["짜파게티","짜파","짜파케티","짜왕"],
   ["고체연료","고체","연료","고체원료"],
   ["모닝랩","랩","비닐랩","위생랩"],
-  ["롤백 미니","미니롤백","롤백미니","롤백 소","롤백소","롤팩","크린백","위생백","위생봉투","비닐봉투"],
+  ["롤백 미니","미니롤백","롤백미니","롤팩","크린백","위생백","위생봉투","비닐봉투"],
+  ["롤백 소","롤백소","소롤백","롤팩 소","크린백 소","롤팩","크린백","위생백","위생봉투","비닐봉투"],
   ["롤백 중","롤백중","중롤백","롤팩 중","크린백 중","롤팩","크린백","위생백","위생봉투","비닐봉투"],
   ["볏짚","볏집","짚"],
   ["해동지","드립시트"],
@@ -481,7 +482,9 @@ const ITEM_SYNONYMS=[
   ["부침가루","부침"],
   ["참크래커","크래커"],
   ["수저집","수저봉투","수저커버","수저포장지"],
-  ["화장실 세정제","세정제","화장실세제","변기세정제","홈스타"]
+  ["화장실 세정제","세정제","화장실세제","변기세정제","홈스타"],
+  ["녹차","녹차티백","그린티","티백"],
+  ["손세정제(리필용)","손세정제","손세정제 리필","핸드워시","핸드솝","물비누","손비누","리필"]
 ];
 const BOARD_STORES=["하제","시오리","룸","한식","한"];
 function boardVendor(){return {id:"biwon",name:"비원발주",kind:"board",emoji:"📋",storeNames:BOARD_STORES.slice(),activeStore:0,lines:[]};}
@@ -1493,6 +1496,18 @@ if(!DB.vendors.some(v=>v.id==="internet")){ const mi=DB.vendors.findIndex(v=>v.i
 (function(){ const v=DB.vendors.find(v=>v.id==="internet"); if(!v||v.favs) return;
   const have=new Set(v.items.map(i=>i.name)); INTERNET_ITEMS.forEach(n=>{ if(!have.has(n)) v.items.push({id:uid(),name:n}); });
   v.favs=buildFavs(v,INTERNET_STORE_FAVS); saveDB(); })();
+/* 2026-11-30 비원 판서에서 빠진 품목 추가. 이미 쓰던 폰에도 한 번만 넣음 (지운 사람한테 다시 생기지 않게 v.seeded에 기록)
+   [새 품목, 전체목록에서 이 품목 뒤에, 비원 자주목록에서 이 품목 뒤에] */
+(function(){ const v=DB.vendors.find(v=>v.id==="internet"); if(!v) return;
+  const ADD=[["녹차","우롱차","우롱차"],["롤백 소","롤백 미니","롤백 중"],["손세정제(리필용)","화장실 세정제",""]];
+  if(!v.seeded) v.seeded=[]; let changed=false;
+  ADD.forEach(([n,afterItem,afterFav])=>{ if(v.seeded.includes(n)) return; v.seeded.push(n); changed=true;
+    let it=v.items.find(i=>i.name===n);
+    if(!it){ it={id:uid(),name:n}; const ai=v.items.findIndex(i=>i.name===afterItem); if(ai>=0) v.items.splice(ai+1,0,it); else v.items.push(it); }
+    const f=v.favs&&v.favs["비원"]; if(!f||!f.length||f.includes(it.id)) return;   // 자주목록이 비어 있으면 건드리지 않음 (전체 보기 유지)
+    const ref=v.items.find(i=>i.name===afterFav), fi=ref?f.indexOf(ref.id):-1;
+    if(fi>=0) f.splice(fi+1,0,it.id); else f.push(it.id); });
+  if(changed) saveDB(); })();
 if(!DB.vendors.some(v=>v.id==="biwon")){ DB.vendors.push(boardVendor()); saveDB(); }
 (function(){ const bv=DB.vendors.find(v=>v.id==="biwon"); if(bv&&bv.storeNames&&bv.storeNames.includes("비원")){ const wasFirst=bv.activeStore===0; bv.storeNames=bv.storeNames.filter(s=>s!=="비원"); if(bv.activeStore>0)bv.activeStore--; if(wasFirst)bv.activeStore=0; if(bv.activeStore>=bv.storeNames.length)bv.activeStore=0; saveDB(); } })();
 renderHome();
