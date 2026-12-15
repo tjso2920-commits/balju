@@ -158,6 +158,7 @@
   .tvsearch input::placeholder{color:#99a; font-weight:600;}
   .tvsearch input::-webkit-search-cancel-button{-webkit-appearance:none; display:none;}
   .tvsearch .clr{flex:none; width:48px; height:48px; border-radius:12px; border:1px solid #c7ccd4; background:#fff; font-size:18px; font-weight:900; color:#667;}
+  .tvrow .tnm .tpar{display:block; margin-top:3px; color:#b3541e; font-size:12.5px; font-weight:800;}
   .tvrow .tnm small{display:block; margin-top:3px; color:#2f6fe0; font-size:12px; font-weight:700;}
   .tvempty{background:#fff; border:1px dashed #c7ccd4; border-radius:11px; padding:14px; color:#667; font-size:14px; line-height:1.6;}
   .tvempty .btn{margin-top:10px; width:100%; min-height:48px; font-size:15px;}
@@ -394,10 +395,15 @@ DB=loadDB(); if(!DB) initDB();
 
 let curVendor=0, editMode=false, calMonth=null, viewMode="form";
 const HAS_SERVER=false;
-const MONOMART_ITEMS=["덴뿌라코","문어가라아게","닭껍질교자","타코야끼","치즈야끼볼","우유야끼볼","오코노미야끼","오코노미야끼 소스","나가사키 짬뽕소스","참깨드레싱","타코와사비","가쓰오부시","복신지","모찌리도후","파인샤베트"];
+const MONOMART_ITEMS=["덴뿌라코","문어가라아게","오징어가라아게","닭껍질교자","닭껍질튀김","타코야끼","치즈야끼볼","우유야끼볼","오코노미야끼","오코노미야끼 소스","나가사키 짬뽕소스","참깨드레싱","타코와사비","가쓰오부시","복신지","모찌리도후","파인샤베트"];
 const MONOMART_STORES=["비원","하제","시오리","룸","한식","한"];
+/* 가게별 기준 수량: 품목 이름 아래에 작게 보여줌 (발주 메시지에는 안 들어감) */
+const MONOMART_STORE_PARS={
+  "비원":{"우유야끼볼":"최대 6개까지 맞춤","치즈야끼볼":"최대 6개까지 맞춤","문어가라아게":"최대 6개까지 맞춤","타코야끼":"최대 6개까지 맞춤","오징어가라아게":"최대 6개까지 맞춤","닭껍질튀김":"최소 4개로 맞춤"}
+};
+function buildPars(v,map){ const byName={}; v.items.forEach(i=>{if(!byName[i.name])byName[i.name]=i.id;}); const out={}; Object.keys(map||{}).forEach(st=>{ out[st]={}; Object.keys(map[st]).forEach(n=>{ if(byName[n]) out[st][byName[n]]=map[st][n]; }); }); return out; }
 const DEFAULT_TV_TEMPLATE='안녕하세요! 사당 "{store}" 입니다\n\n{items}\n\n발주부탁드리겠습니다. 감사합니다 !';
-function monomartVendor(){return {id:"monomart",name:"모노마트",kind:"text",emoji:"🚚",storeNames:MONOMART_STORES.slice(),activeStore:0,items:MONOMART_ITEMS.map(n=>({id:uid(),name:n})),checked:{},qty:{},template:DEFAULT_TV_TEMPLATE};}
+function monomartVendor(){const v={id:"monomart",name:"모노마트",kind:"text",emoji:"🚚",storeNames:MONOMART_STORES.slice(),activeStore:0,items:MONOMART_ITEMS.map(n=>({id:uid(),name:n})),checked:{},qty:{},template:DEFAULT_TV_TEMPLATE,seeded:["pars-2026-12"]}; v.pars=buildPars(v,MONOMART_STORE_PARS); return v;}
 /* 인터넷 발주 (카톡 인터넷발주방 1년치에서 뽑은 비원 품목, 자주 시키는 순) */
 const INTERNET_ITEMS=["닭정육","메로","방울토마토","트러플소스","먹태","나짬소스","구운마늘양파 토마토소스","멸균우유","마요네즈","단무지","락교","초생강","홀토마토","케이준 드레싱","그라나파다노","칠리소스","포마스오일","초장","자라 파스타면","오뚜기 치킨파우더","시치미","함초소금","트러플오일","간장","소세지","짜장소스","쇼유라면 스프","황도","냉동딸기","감자샐러드","국거리","부침가루",
   "카누","우롱차","녹차","햇반","맥심 모카골드","레몬시럽","모히또시럽","얼그레이시럽","논알콜시럽","싱하 탄산수","컵라면","짜파게티","참크래커",
@@ -414,7 +420,7 @@ const INTERNET_STORE_FAVS={
 };
 function buildFavs(v,map){ const byName={}; v.items.forEach(i=>{if(!byName[i.name])byName[i.name]=i.id;}); const f={}; Object.keys(map||{}).forEach(st=>f[st]=map[st].map(n=>byName[n]).filter(Boolean)); return f; }
 function internetVendor(){const v={id:"internet",name:"인터넷",kind:"text",emoji:"🛒",storeNames:MONOMART_STORES.slice(),activeStore:0,items:INTERNET_ITEMS.map(n=>({id:uid(),name:n})),checked:{},qty:{},template:INTERNET_TEMPLATE}; v.favs=buildFavs(v,INTERNET_STORE_FAVS); return v;}
-const TV_DEFAULTS={monomart:{items:MONOMART_ITEMS,template:DEFAULT_TV_TEMPLATE,favs:{}},internet:{items:INTERNET_ITEMS,template:INTERNET_TEMPLATE,favs:INTERNET_STORE_FAVS}};
+const TV_DEFAULTS={monomart:{items:MONOMART_ITEMS,template:DEFAULT_TV_TEMPLATE,favs:{},pars:MONOMART_STORE_PARS},internet:{items:INTERNET_ITEMS,template:INTERNET_TEMPLATE,favs:INTERNET_STORE_FAVS,pars:{}}};
 function tvDefaults(v){return TV_DEFAULTS[v.id]||TV_DEFAULTS.monomart;}
 
 /* 품목 검색용 같은말 묶음. 한 줄 = 같은 품목을 부르는 말들 (카톡방에서 실제로 쓴 말 + 흔히 부르는 말).
@@ -1252,6 +1258,8 @@ function renderTvBody(){
       const on=!!v.checked[it.id]; row.classList.toggle('on',on);
       const ck=document.createElement('span'); ck.className="ck"; ck.textContent=on?'✔':'';
       const nm=document.createElement('span'); nm.className="tnm"; nm.textContent=it.name;
+      const par=v.pars&&v.pars[tvStoreName()]&&v.pars[tvStoreName()][it.id];
+      if(par){ const pt=document.createElement('span'); pt.className="tpar"; pt.textContent="📦 "+par; nm.appendChild(pt); }
       const hint=document.createElement('small'); hint.className="hide"; nm.appendChild(hint);
       const qi=document.createElement('input'); qi.className="tvqty"; qi.type="text"; qi.inputMode="text"; qi.placeholder="수량"; qi.value=v.qty[it.id]||"";
       qi.onclick=e=>e.stopPropagation();
@@ -1322,7 +1330,7 @@ function fallbackCopy(text,done){
 }
 function toggleTvEdit(){ tvEdit=!tvEdit; $('#tvEdit').textContent=tvEdit?"✓ 완료":"✎ 편집"; $('#tvEdit').classList.toggle('acc',tvEdit); renderTvBody(); }
 function tvAddItem(){ const el=$('#tvNewName'); const nm=(el?el.value:"").trim(); if(!nm){toast("품목 이름을 적어줘"); if(el)el.focus(); return;} const ni={id:uid(),name:nm}; VT().items.push(ni); tvAddToStoreFavs(ni.id); saveDB(); renderTvBody(); const n=$('#tvNewName'); if(n)n.focus(); toast("추가됨: "+nm); }
-function tvDel(idx){ const it=VT().items[idx]; VT().items.splice(idx,1); if(VT().storeChecks)Object.values(VT().storeChecks).forEach(c=>{delete c.checked[it.id]; delete c.qty[it.id];}); if(VT().favs)Object.values(VT().favs).forEach(f=>{const i=f.indexOf(it.id); if(i>=0)f.splice(i,1);}); delete VT().checked[it.id]; if(VT().qty)delete VT().qty[it.id]; saveDB(); renderTvBody(); toast("삭제됨"); }
+function tvDel(idx){ const it=VT().items[idx]; VT().items.splice(idx,1); if(VT().storeChecks)Object.values(VT().storeChecks).forEach(c=>{delete c.checked[it.id]; delete c.qty[it.id];}); if(VT().favs)Object.values(VT().favs).forEach(f=>{const i=f.indexOf(it.id); if(i>=0)f.splice(i,1);}); if(VT().pars)Object.values(VT().pars).forEach(m=>{delete m[it.id];}); delete VT().checked[it.id]; if(VT().qty)delete VT().qty[it.id]; saveDB(); renderTvBody(); toast("삭제됨"); }
 function tvMove(idx,dir){ const a=VT().items, j=idx+dir; if(j<0||j>=a.length)return; const t=a[idx]; a[idx]=a[j]; a[j]=t; saveDB(); renderTvBody(); }
 /* 가게마다 체크·수량을 따로 보관: 지금 가게 것은 v.checked/v.qty, 나머지 가게 것은 v.storeChecks에 넣어둠 */
 function tvSwitchStore(i){
@@ -1337,7 +1345,7 @@ function tvSwitchStore(i){
   tvQuery=""; saveDB(); renderTvStores(); renderTvBody();
 }
 function tvClearChecks(){ VT().checked={}; VT().qty={}; saveDB(); renderTvBody(); }
-function tvResetItems(){ if(!confirm(VT().name+" 품목을 기본목록으로 되돌릴까? 편집내용 사라짐."))return; VT().items=tvDefaults(VT()).items.map(n=>({id:uid(),name:n})); VT().favs=buildFavs(VT(),tvDefaults(VT()).favs); VT().storeChecks={}; VT().checked={}; VT().qty={}; saveDB(); renderTvBody(); }
+function tvResetItems(){ if(!confirm(VT().name+" 품목을 기본목록으로 되돌릴까? 편집내용 사라짐."))return; VT().items=tvDefaults(VT()).items.map(n=>({id:uid(),name:n})); VT().favs=buildFavs(VT(),tvDefaults(VT()).favs); VT().pars=buildPars(VT(),tvDefaults(VT()).pars); VT().storeChecks={}; VT().checked={}; VT().qty={}; saveDB(); renderTvBody(); }
 function tvResetTpl(){ VT().template=tvDefaults(VT()).template; saveDB(); renderTvBody(); toast("문구 기본값으로"); }
 
 /* ===== 비원발주 (손글씨 화이트보드 이미지) ===== */
@@ -1492,6 +1500,16 @@ function resetTemplate(){if(!confirm(`${S().name} 품목을 기본폼(원본)으
   S().template=defaultTemplate(); S().draft={}; saveDB(); renderForm(); toast("기본폼 복원");}
 
 if(!DB.vendors.some(v=>v.id==="monomart")){ DB.vendors.push(monomartVendor()); saveDB(); }
+/* 2026-12 모노마트: 오징어가라아게·닭껍질튀김 추가 + 비원 기준 수량. 이미 쓰던 폰에도 한 번만 넣음 */
+(function(){ const v=DB.vendors.find(v=>v.id==="monomart"); if(!v) return;
+  if(!v.seeded) v.seeded=[]; if(v.seeded.includes("pars-2026-12")) return; v.seeded.push("pars-2026-12");
+  [["오징어가라아게","문어가라아게"],["닭껍질튀김","닭껍질교자"]].forEach(([n,after])=>{
+    if(v.items.some(i=>i.name===n)) return;
+    const it={id:uid(),name:n}; const ai=v.items.findIndex(i=>i.name===after);
+    if(ai>=0) v.items.splice(ai+1,0,it); else v.items.push(it); });
+  const add=buildPars(v,MONOMART_STORE_PARS); if(!v.pars) v.pars={};
+  Object.keys(add).forEach(st=>{ v.pars[st]=Object.assign({},add[st],v.pars[st]||{}); });
+  saveDB(); })();
 if(!DB.vendors.some(v=>v.id==="internet")){ const mi=DB.vendors.findIndex(v=>v.id==="monomart"); DB.vendors.splice(mi+1,0,internetVendor()); saveDB(); }
 (function(){ const v=DB.vendors.find(v=>v.id==="internet"); if(!v||v.favs) return;
   const have=new Set(v.items.map(i=>i.name)); INTERNET_ITEMS.forEach(n=>{ if(!have.has(n)) v.items.push({id:uid(),name:n}); });
