@@ -6,7 +6,9 @@
 <title>발주 Faster</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap" rel="stylesheet">
+<!-- 폰트 파일이 늦게 와도 화면이 먼저 뜨도록 비동기로 불러옴 -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet';if(window.onFontCss)window.onFontCss();">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap"></noscript>
 <style>
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   html,body{margin:0; background:#eceef1; color:#111;
@@ -256,7 +258,7 @@
 <div id="caphold"></div>
 <div class="toast" id="toast"></div>
 
-<script>/*!
+<script type="text/plain" id="h2cSrc">/*!
  * html2canvas 1.4.1 <https://html2canvas.hertzen.com>
  * Copyright (c) 2022 Niklas von Hertzen <https://hertzen.com>
  * Released under MIT License
@@ -691,10 +693,12 @@ function buildStaticPaper(snap,storeName,dateStr){
   p.appendChild(cols);
   return p;
 }
+/* html2canvas(이미지 저장용)는 처음 저장할 때만 실행해서 앱 시작을 빠르게 함 (코드는 위 h2cSrc 안에 그대로 있음) */
+function loadHtml2canvas(){ if(!window.html2canvas){ (0,eval)(document.getElementById('h2cSrc').textContent); } return window.html2canvas; }
 async function capture(snap,storeName,dateStr){
   const node=buildStaticPaper(snap,storeName,dateStr);
   const hold=$('#caphold'); hold.innerHTML=""; hold.appendChild(node);
-  const canvas=await html2canvas(node,{scale:2,backgroundColor:"#ffffff",width:node.offsetWidth,height:node.offsetHeight,windowWidth:node.offsetWidth});
+  const canvas=await loadHtml2canvas()(node,{scale:2,backgroundColor:"#ffffff",width:node.offsetWidth,height:node.offsetHeight,windowWidth:node.offsetWidth});
   hold.innerHTML="";
   return canvas.toDataURL("image/png");
 }
@@ -1420,6 +1424,8 @@ function boardAddSpokenLines(arr){
   return added;
 }
 function scheduleBoardRender(){ saveDB(); if(boardTimer)clearTimeout(boardTimer); boardTimer=setTimeout(()=>renderBoardCanvas(false),130); }
+/* 폰트가 늦게 도착하면 손글씨 발주판을 그 폰트로 다시 그림 */
+window.onFontCss=function(){ boardFontsReady=false; const bs=$('#boardsheet'); if(bs&&!bs.classList.contains('hide')) ensureBoardFontsThenRender(); };
 function ensureBoardFontsThenRender(){
   if(boardFontsReady){ renderBoardCanvas(false); return; }
   const done=()=>{ boardFontsReady=true; renderBoardCanvas(false); };
