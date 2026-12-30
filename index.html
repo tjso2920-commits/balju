@@ -609,7 +609,6 @@ function renderToolbar(){
     ${editMode?`<input class="storename" id="snameEdit" value="${esc(S().name)}">`:''}
     <button class="btn ok" onclick="saveImage()">📷 이미지 저장</button>
     <button class="btn sm" onclick="clearDraft()">수량 초기화</button>
-    ${(!editMode&&V().id==="dolsoe")?`<button class="btn" style="min-height:44px" onclick="pasteOrder()">📋 붙여넣기</button>`:''}
     ${editMode?`<button class="btn sm warn" onclick="resetTemplate()">기본폼 복원</button>`:''}
     ${(!editMode&&V().id==="dolsoe")?`<div class="catbar">${[["all","전체"],["gj","공산품·잡"],["veg","야채"]].map(([k,l])=>`<button class="${catFilter===k?'on':''}" onclick="setCat('${k}')">${l}</button>`).join("")}</div>`:''}`;
   if(editMode) $('#snameEdit').onchange=e=>{S().name=e.target.value.trim()||S().name; saveDB(); renderTabs();};
@@ -1601,16 +1600,6 @@ showInAppBanner();
 function fillFromLink(){
   const h=location.hash.replace(/^#/,""); if(!h||!fillOrderText(h)) return;
 }
-/* 홈화면 앱용: 클로드가 준 글(또는 링크)을 복사해 와서 붙여넣기 */
-async function pasteOrder(){
-  let t="";
-  try{ t=await navigator.clipboard.readText(); }catch(e){}
-  if(!/돌쇠/.test(t||"")) t=prompt("클로드가 준 발주 글을 붙여넣으세요 (길게 눌러 붙여넣기)")||"";
-  t=t.trim(); if(!t) return;
-  const i=t.indexOf("#"); if(i>=0) t=t.slice(i+1);
-  t=t.replace(/\s+/g,"");
-  if(!fillOrderText(t)) toast("⚠ 돌쇠 발주 글이 아니에요. 클로드가 준 글 전체를 복사해 주세요");
-}
 function fillOrderText(h){
   let parts; try{ parts=h.split("&").map(x=>{const i=x.indexOf("="); const dec=t=>decodeURIComponent(t.replace(/\+/g," ")).trim(); return i<0?[dec(x),""]:[dec(x.slice(0,i)),dec(x.slice(i+1))];}); }catch(e){ return; }
   if(!parts.length||parts[0][0]!=="돌쇠") return false;
@@ -1626,7 +1615,9 @@ function fillOrderText(h){
   rows.forEach(([name,q])=>{ const it=items.find(i=>i.name===name)||items.find(i=>norm(i.name)===norm(name)); if(it&&q) st.draft[it.id]=q; else if(!it) miss.push(name); });
   saveDB(); openVendor(vi);
   if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&$('#dpick')){ $('#dpick').value=date; renderForm(); }
-  toast(miss.length?("⚠ 판에 없는 품목: "+miss.join(", ")):("✓ "+Object.keys(st.draft).length+"개 채움 · 📷 이미지 저장 누르세요"));
+  if(miss.length){ toast("⚠ 판에 없는 품목: "+miss.join(", ")); return true; }
+  // 바로 발주서 이미지를 만들어 공유창을 띄움 → '📤 공유하기 (카톡으로)' 한 번만 누르면 됨
+  setTimeout(()=>saveImage(),300);
   return true;
 }
 fillFromLink();
