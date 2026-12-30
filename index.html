@@ -305,7 +305,7 @@ const DEFAULT_COLUMNS=[
  ],
  [
   ["샐러드야채5종","양배추","알배추","대파","쪽파","당근","양파","통마늘","간마늘","통생강","홍고추","청양고추","쑥갓","팽이버섯","칼밥","브로콜리","어린잎","무순","숙주","깻잎","오이","가지","레몬","라임","파인애플","완숙토마토","방울토마토","냉동오크라"],
-  ["홍합","바지락","백명란","명란파지","모찌리도후","모찌리소스","한입떡","계란","페투치네","신라면","김치10kg"]
+  ["홍합","바지락","백명란","아게다시도후","명란파지","모찌리도후","모찌리소스","한입떡","계란","페투치네","신라면","김치10kg"]
  ],
  [
   ["태국고추","건홍고추","고운고추가루","혼다시","치킨스톡","조개다시다","미원","설탕3kg","꽃소금3kg","맛소금","볶음참깨","건파슬리","백후추","통후추","대나무잎","월계수잎","계피가루","미박전지"],
@@ -317,7 +317,7 @@ const DEFAULT_COLUMNS=[
   ["몽고진간장말통","미림말통","환만식초말통"],
   ["쌀20kg"],
   ["연두부"],
-  ["아게다시도후","버터","유산지"]
+  ["버터","유산지"]
  ]
 ];
 function defaultTemplate(){
@@ -1534,7 +1534,7 @@ function resetTemplate(){if(!confirm(`${S().name} 품목을 기본폼(원본)으
 (function(){ const v=DB.vendors.find(v=>v.id==="dolsoe"); if(!v||!v.stores) return;
   if(!v.seeded) v.seeded=[]; if(v.seeded.includes("dolsoe-2026-12")) return; v.seeded.push("dolsoe-2026-12");
   const RENAME={"2.5mm삼겹살":"3mm삼겹살","파리고추":"꽈리고추"};
-  const AFTER=[["라임","레몬"],["엑스트라버진오일","트러플오일"],["미박전지","계피가루"],["철수세미","타이머"]];
+  const AFTER=[["아게다시도후","백명란"],["라임","레몬"],["엑스트라버진오일","트러플오일"],["미박전지","계피가루"],["철수세미","타이머"]];
   v.stores.forEach(st=>{ const tp=st.template; if(!Array.isArray(tp)) return;
     const all=()=>{const r=[]; tp.forEach(c=>c.forEach(g=>g.items.forEach(it=>r.push({it,g})))); return r;};
     const has=n=>all().some(x=>x.it.name===n);
@@ -1542,7 +1542,7 @@ function resetTemplate(){if(!confirm(`${S().name} 품목을 기본폼(원본)으
     all().filter(x=>x.it.name==="쿠킹호일").forEach(({it,g})=>{ g.items.splice(g.items.indexOf(it),1); if(st.draft) delete st.draft[it.id]; });
     AFTER.forEach(([n,a])=>{ if(has(n)) return; const x=all().find(y=>y.it.name===a); const ni={id:uid(),name:n};
       if(x) x.g.items.splice(x.g.items.indexOf(x.it)+1,0,ni); else if(tp.length) tp[tp.length-1].push({id:uid(),title:"",items:[ni]}); });
-    const grp=["아게다시도후","버터","유산지"].filter(n=>!has(n));
+    const grp=["버터","유산지"].filter(n=>!has(n));
     if(grp.length&&tp.length) tp[tp.length-1].push({id:uid(),title:"",items:grp.map(n=>({id:uid(),name:n}))});
   });
   saveDB(); })();
@@ -1553,6 +1553,15 @@ function resetTemplate(){if(!confirm(`${S().name} 품목을 기본폼(원본)으
     tp.forEach(c=>c.forEach(g=>g.items.forEach(it=>{ if(it.name==="엑스트라버진오일"&&!ev){ev=it;evg=g;} if(it.name==="트러플오일"&&!tr){tr=it;trg=g;} })));
     if(!ev||!tr) return; const ti=trg.items.indexOf(tr); if(trg===evg&&evg.items.indexOf(ev)===ti+1) return;
     evg.items.splice(evg.items.indexOf(ev),1); trg.items.splice(trg.items.indexOf(tr)+1,0,ev); });
+  saveDB(); })();
+/* 2026-12-31 아게다시도후는 백명란 바로 밑으로 (앞 버전을 이미 받은 폰용). 한 번만 */
+(function(){ const v=DB.vendors.find(v=>v.id==="dolsoe"); if(!v||!v.stores) return;
+  if(!v.seeded) v.seeded=[]; if(v.seeded.includes("dolsoe-agedashi-2026-12")) return; v.seeded.push("dolsoe-agedashi-2026-12");
+  v.stores.forEach(st=>{ const tp=st.template; if(!Array.isArray(tp)) return; let a=null, ag=null, b=null, bg=null;
+    tp.forEach(c=>c.forEach(g=>g.items.forEach(it=>{ if(it.name==="아게다시도후"&&!a){a=it;ag=g;} if(it.name==="백명란"&&!b){b=it;bg=g;} })));
+    if(!a||!b) return; if(ag===bg&&ag.items.indexOf(a)===bg.items.indexOf(b)+1) return;
+    ag.items.splice(ag.items.indexOf(a),1); bg.items.splice(bg.items.indexOf(b)+1,0,a);
+    tp.forEach(c=>{ for(let i=c.length-1;i>=0;i--) if(!c[i].items.length&&!c[i].title) c.splice(i,1); }); });
   saveDB(); })();
 /* 2026-12-31 비원은 안 쓰는 품목 빼기 (다른 가게는 그대로). 한 번만 적용 */
 (function(){ const v=DB.vendors.find(v=>v.id==="dolsoe"); if(!v||!v.stores) return;
