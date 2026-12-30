@@ -604,7 +604,8 @@ function showPanel(kind){
 }
 function renderToolbar(){
   const tb=$('#toolbar');
-  tb.innerHTML=`<input type="date" class="date" id="dpick" value="${todayStr()}">
+  const keepDate=($('#dpick')&&$('#dpick').value)||todayStr();
+  tb.innerHTML=`<input type="date" class="date" id="dpick" value="${keepDate}">
     ${editMode?`<input class="storename" id="snameEdit" value="${esc(S().name)}">`:''}
     <button class="btn ok" onclick="saveImage()">📷 이미지 저장</button>
     <button class="btn sm" onclick="clearDraft()">수량 초기화</button>
@@ -1575,6 +1576,29 @@ if(!DB.vendors.some(v=>v.id==="biwon")){ DB.vendors.push(boardVendor()); saveDB(
 (function(){ const bv=DB.vendors.find(v=>v.id==="biwon"); if(bv&&bv.storeNames&&bv.storeNames.includes("비원")){ const wasFirst=bv.activeStore===0; bv.storeNames=bv.storeNames.filter(s=>s!=="비원"); if(bv.activeStore>0)bv.activeStore--; if(wasFirst)bv.activeStore=0; if(bv.activeStore>=bv.storeNames.length)bv.activeStore=0; saveDB(); } })();
 renderHome();
 showInAppBanner();
+/* 링크로 돌쇠 발주 채우기 (클로드가 만들어 주는 링크)
+   예) index.html#돌쇠&가게=비원&날짜=2026-12-31&굴소스=2&대파=1단
+   - 그 가게의 기존 수량은 지우고 링크 내용으로 채움 / 품목은 이름으로 찾음 (순서 바꿔도 상관없음) */
+function fillFromLink(){
+  let h=location.hash.replace(/^#/,""); if(!h) return;
+  let parts; try{ parts=h.split("&").map(x=>{const i=x.indexOf("="); const dec=t=>decodeURIComponent(t.replace(/\+/g," ")).trim(); return i<0?[dec(x),""]:[dec(x.slice(0,i)),dec(x.slice(i+1))];}); }catch(e){ return; }
+  if(!parts.length||parts[0][0]!=="돌쇠") return;
+  try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
+  const vi=DB.vendors.findIndex(v=>v.id==="dolsoe"); if(vi<0) return;
+  const v=DB.vendors[vi]; let store="비원", date="", rows=[];
+  parts.slice(1).forEach(([k,q])=>{ if(k==="가게") store=q; else if(k==="날짜") date=q; else if(k) rows.push([k,q]); });
+  const si=v.stores.findIndex(s=>s.name===store); if(si<0){ toast("⚠ 가게 이름 확인: "+store); return; }
+  v.active=si; const st=v.stores[si];
+  const items=[]; st.template.forEach(c=>c.forEach(g=>g.items.forEach(it=>items.push(it))));
+  const norm=t=>String(t).replace(/\s/g,"").toLowerCase();
+  st.draft={}; const miss=[];
+  rows.forEach(([name,q])=>{ const it=items.find(i=>i.name===name)||items.find(i=>norm(i.name)===norm(name)); if(it&&q) st.draft[it.id]=q; else if(!it) miss.push(name); });
+  saveDB(); openVendor(vi);
+  if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&$('#dpick')){ $('#dpick').value=date; renderForm(); }
+  toast(miss.length?("⚠ 판에 없는 품목: "+miss.join(", ")):("✓ "+Object.keys(st.draft).length+"개 채움 · 📷 이미지 저장 누르세요"));
+}
+fillFromLink();
+window.addEventListener("hashchange",fillFromLink);
 </script>
 </body>
 </html>
