@@ -61,6 +61,9 @@
   .toolbar .date{background:#fff; border:1px solid #c7ccd4; border-radius:8px; padding:7px 9px; font-size:13px;}
   .toolbar .storename{background:#fff; border:1px solid #2f6fe0; border-radius:8px; padding:7px 9px; font-size:14px; font-weight:800; width:110px;}
   .hint{color:#667; font-size:12px; padding:7px 12px 0;}
+  .catbar{display:flex; gap:6px; flex-basis:100%;}
+  .catbar button{flex:1; min-height:44px; background:#fff; border:1px solid #c7ccd4; color:#334; border-radius:10px; font-size:14px; font-weight:800;}
+  .catbar button.on{background:#111; border-color:#111; color:#fff;}
 
   /* ====== 종이폼 (원본 복제) ====== */
   .scroll{overflow:auto; padding:12px; -webkit-overflow-scrolling:touch;}
@@ -557,7 +560,7 @@ function goHome(){viewMode="form"; showVoiceFabs(false); $('#sheet').classList.a
 
 /* 시트 */
 function showVoiceFabs(on){ const f=$('#voicefabs'); if(f) f.classList.toggle('hide',!on); }
-function openVendor(i){curVendor=i;
+function openVendor(i){curVendor=i; catFilter="all";
   if(V().kind==="text"){ openTextVendor(); return; }
   if(V().kind==="board"){ openBoardVendor(); return; }
   editMode=false;
@@ -605,12 +608,20 @@ function renderToolbar(){
     ${editMode?`<input class="storename" id="snameEdit" value="${esc(S().name)}">`:''}
     <button class="btn ok" onclick="saveImage()">📷 이미지 저장</button>
     <button class="btn sm" onclick="clearDraft()">수량 초기화</button>
-    ${editMode?`<button class="btn sm warn" onclick="resetTemplate()">기본폼 복원</button>`:''}`;
+    ${editMode?`<button class="btn sm warn" onclick="resetTemplate()">기본폼 복원</button>`:''}
+    ${(!editMode&&V().id==="dolsoe")?`<div class="catbar">${[["all","전체"],["gj","공산품·잡"],["veg","야채"]].map(([k,l])=>`<button class="${catFilter===k?'on':''}" onclick="setCat('${k}')">${l}</button>`).join("")}</div>`:''}`;
   if(editMode) $('#snameEdit').onchange=e=>{S().name=e.target.value.trim()||S().name; saveDB(); renderTabs();};
   $('#hint').textContent=editMode
     ?"편집중: 이름 눌러 수정 · ✕ 삭제 · ＋품목/＋그룹 추가 · 매장이름도 위칸에서 수정"
     :"빈칸에 자유롭게 입력(1박스·5팩·6개 다 됨) · 🎤음성도 가능 · 📷저장 누르면 바로 카톡 공유창 뜸";
 }
+/* 돌쇠: 공산품·잡 / 야채만 골라 보며 적기. 고르는 건 화면뿐이고 수량은 전체표 하나에 같이 들어감 */
+let catFilter="all";
+const DOLSOE_KEEP=["오징어편채","베이비이까","냉동쭈꾸미","절단꽃게","알새우","15미새우","탈각새우","베이컨파지"];
+const DOLSOE_VEG=["샐러드야채5종","양배추","알배추","대파","쪽파","당근","양파","통마늘","간마늘","통생강","홍고추","청양고추","꽈리고추","파리고추","애호박","가지","오이","쑥갓","깻잎","숙주","무순","어린잎","브로콜리","아스파라거스","양송이","팽이버섯","칼밥","누드은행","레몬","라임","파인애플","완숙토마토","방울토마토"];
+function itemCat(name){ if(DOLSOE_KEEP.includes(name)) return null; return DOLSOE_VEG.includes(name)?"veg":"gj"; }
+function catShown(it){ return catFilter==="all"||editMode||V().id!=="dolsoe"||itemCat(it.name)===catFilter; }
+function setCat(k){ catFilter=k; renderToolbar(); renderForm(); window.scrollTo(0,0); }
 function toggleEdit(){editMode=!editMode; $('#editBtn').textContent=editMode?"✓ 완료":"✎ 편집"; $('#editBtn').classList.toggle('acc',editMode); renderToolbar(); renderForm();}
 function clearDraft(){if(!confirm("입력한 수량 전부 지울까?"))return; S().draft={}; saveDB(); renderForm(); toast("수량 초기화");}
 
@@ -628,7 +639,8 @@ function buildLivePaper(){
   const cols=document.createElement('div'); cols.className="cols";
   S().template.forEach((col,ci)=>{
     const cEl=document.createElement('div'); cEl.className="col";
-    col.forEach(g=>cEl.appendChild(liveGroup(g,ci)));
+    if(!editMode&&catFilter!=="all"&&!col.some(g=>g.items.some(catShown))) return;
+    col.forEach(g=>{ if(!g.items.some(catShown)&&!editMode&&catFilter!=="all") return; cEl.appendChild(liveGroup(g,ci)); });
     if(editMode){const b=document.createElement('button'); b.className="colbtn"; b.textContent="＋ 그룹";
       b.onclick=()=>{col.push({id:uid(),title:"",items:[{id:uid(),name:"새 품목"}]}); saveDB(); renderForm();}; cEl.appendChild(b);}
     cols.appendChild(cEl);
@@ -640,6 +652,7 @@ function liveGroup(g,ci){
   const wrap=document.createElement('div');
   const tb=document.createElement('table'); tb.className="g";
   g.items.forEach(it=>{
+    if(!catShown(it)) return;
     const tr=document.createElement('tr'); tr.dataset.iid=it.id;
     const nm=document.createElement('td'); nm.className="nm";
     if(editMode){const inp=document.createElement('input'); inp.value=it.name;
