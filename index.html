@@ -305,12 +305,12 @@ const DEFAULT_COLUMNS=[
  ],
  [
   ["샐러드야채5종","양배추","알배추","대파","쪽파","당근","양파","통마늘","간마늘","통생강","홍고추","청양고추","쑥갓","팽이버섯","칼밥","브로콜리","어린잎","무순","숙주","깻잎","오이","가지","레몬","라임","파인애플","완숙토마토","방울토마토","냉동오크라"],
-  ["홍합","바지락","백명란","명란파지","모찌리도후","모찌리소스","한입떡","계란","페투치네","신라면","김치10kg","엑스트라버진오일"]
+  ["홍합","바지락","백명란","명란파지","모찌리도후","모찌리소스","한입떡","계란","페투치네","신라면","김치10kg"]
  ],
  [
   ["태국고추","건홍고추","고운고추가루","혼다시","치킨스톡","조개다시다","미원","설탕3kg","꽃소금3kg","맛소금","볶음참깨","건파슬리","백후추","통후추","대나무잎","월계수잎","계피가루","미박전지"],
   ["천사채","나마와사비","사조김","감태","다시마"],
-  ["고추장","물엿","굴소스","멸치육수","휘핑크림","참기름","잡화청","트러플오일","화유","파마산","타르타르","연유","레인보우","발사믹식초","양념치킨소스","유자원액"]
+  ["고추장","물엿","굴소스","멸치육수","휘핑크림","참기름","잡화청","트러플오일","엑스트라버진오일","화유","파마산","타르타르","연유","레인보우","발사믹식초","양념치킨소스","유자원액"]
  ],
  [
   ["검정쓰봉50L","투명쓰봉50L","라텍스장갑S","라텍스장갑M","라텍스장갑L","목장갑","비닐장갑","고무장갑","27x43행주","32x74행주","린넨","평판수세미","스펀지수세미","검정자바라빨대","부탄가스","스파크세제","리오퐁말통","락스말통","코베아토치","스파크점화기","가정용유니랩","녹차","카누","맥심골드","안주마을","타이머","철수세미"],
@@ -609,6 +609,7 @@ function renderToolbar(){
     ${editMode?`<input class="storename" id="snameEdit" value="${esc(S().name)}">`:''}
     <button class="btn ok" onclick="saveImage()">📷 이미지 저장</button>
     <button class="btn sm" onclick="clearDraft()">수량 초기화</button>
+    ${(!editMode&&V().id==="dolsoe")?`<button class="btn" style="min-height:44px" onclick="pasteOrder()">📋 붙여넣기</button>`:''}
     ${editMode?`<button class="btn sm warn" onclick="resetTemplate()">기본폼 복원</button>`:''}
     ${(!editMode&&V().id==="dolsoe")?`<div class="catbar">${[["all","전체"],["gj","공산품·잡"],["veg","야채"]].map(([k,l])=>`<button class="${catFilter===k?'on':''}" onclick="setCat('${k}')">${l}</button>`).join("")}</div>`:''}`;
   if(editMode) $('#snameEdit').onchange=e=>{S().name=e.target.value.trim()||S().name; saveDB(); renderTabs();};
@@ -638,6 +639,16 @@ function buildLivePaper(){
   h.innerHTML=`<span class="t">${esc(V().name)} 발주서</span><span class="s">${esc(S().name)}</span><span class="sp"></span><span class="d">${esc(fmtDate($('#dpick')?$('#dpick').value:todayStr()))}</span>`;
   p.appendChild(h);
   const cols=document.createElement('div'); cols.className="cols";
+  if(!editMode&&catFilter!=="all"&&V().id==="dolsoe"){
+    const seq=[]; S().template.forEach(col=>col.forEach(g=>g.items.forEach(it=>{ if(catShown(it)) seq.push({it,gk:g.id}); })));
+    const ncol=Math.min(4,Math.max(1,Math.ceil(seq.length/16))), per=Math.ceil(seq.length/ncol)||1;
+    for(let c=0;c<ncol;c++){ const chunk=seq.slice(c*per,(c+1)*per); if(!chunk.length) break;
+      const cEl=document.createElement('div'); cEl.className="col"; let cur=null;
+      chunk.forEach(x=>{ if(!cur||cur.gk!==x.gk){ cur={gk:x.gk,g:{id:x.gk,title:"",items:[]}}; cEl._gs=(cEl._gs||[]); cEl._gs.push(cur.g); } cur.g.items.push(x.it); });
+      (cEl._gs||[]).forEach(g=>cEl.appendChild(liveGroup(g,0)));
+      cols.appendChild(cEl); }
+    p.appendChild(cols); return p;
+  }
   S().template.forEach((col,ci)=>{
     const cEl=document.createElement('div'); cEl.className="col";
     if(!editMode&&catFilter!=="all"&&!col.some(g=>g.items.some(catShown))) return;
@@ -1524,7 +1535,7 @@ function resetTemplate(){if(!confirm(`${S().name} 품목을 기본폼(원본)으
 (function(){ const v=DB.vendors.find(v=>v.id==="dolsoe"); if(!v||!v.stores) return;
   if(!v.seeded) v.seeded=[]; if(v.seeded.includes("dolsoe-2026-12")) return; v.seeded.push("dolsoe-2026-12");
   const RENAME={"2.5mm삼겹살":"3mm삼겹살","파리고추":"꽈리고추"};
-  const AFTER=[["라임","레몬"],["엑스트라버진오일","김치10kg"],["미박전지","계피가루"],["철수세미","타이머"]];
+  const AFTER=[["라임","레몬"],["엑스트라버진오일","트러플오일"],["미박전지","계피가루"],["철수세미","타이머"]];
   v.stores.forEach(st=>{ const tp=st.template; if(!Array.isArray(tp)) return;
     const all=()=>{const r=[]; tp.forEach(c=>c.forEach(g=>g.items.forEach(it=>r.push({it,g})))); return r;};
     const has=n=>all().some(x=>x.it.name===n);
@@ -1535,6 +1546,14 @@ function resetTemplate(){if(!confirm(`${S().name} 품목을 기본폼(원본)으
     const grp=["아게다시도후","버터","유산지"].filter(n=>!has(n));
     if(grp.length&&tp.length) tp[tp.length-1].push({id:uid(),title:"",items:grp.map(n=>({id:uid(),name:n}))});
   });
+  saveDB(); })();
+/* 2026-12-31 엑스트라버진오일은 트러플오일 바로 밑으로 (앞 버전을 이미 받은 폰용). 한 번만 */
+(function(){ const v=DB.vendors.find(v=>v.id==="dolsoe"); if(!v||!v.stores) return;
+  if(!v.seeded) v.seeded=[]; if(v.seeded.includes("dolsoe-evoo-2026-12")) return; v.seeded.push("dolsoe-evoo-2026-12");
+  v.stores.forEach(st=>{ const tp=st.template; if(!Array.isArray(tp)) return; let ev=null, evg=null, tr=null, trg=null;
+    tp.forEach(c=>c.forEach(g=>g.items.forEach(it=>{ if(it.name==="엑스트라버진오일"&&!ev){ev=it;evg=g;} if(it.name==="트러플오일"&&!tr){tr=it;trg=g;} })));
+    if(!ev||!tr) return; const ti=trg.items.indexOf(tr); if(trg===evg&&evg.items.indexOf(ev)===ti+1) return;
+    evg.items.splice(evg.items.indexOf(ev),1); trg.items.splice(trg.items.indexOf(tr)+1,0,ev); });
   saveDB(); })();
 /* 2026-12-31 비원은 안 쓰는 품목 빼기 (다른 가게는 그대로). 한 번만 적용 */
 (function(){ const v=DB.vendors.find(v=>v.id==="dolsoe"); if(!v||!v.stores) return;
@@ -1580,14 +1599,26 @@ showInAppBanner();
    예) index.html#돌쇠&가게=비원&날짜=2026-12-31&굴소스=2&대파=1단
    - 그 가게의 기존 수량은 지우고 링크 내용으로 채움 / 품목은 이름으로 찾음 (순서 바꿔도 상관없음) */
 function fillFromLink(){
-  let h=location.hash.replace(/^#/,""); if(!h) return;
+  const h=location.hash.replace(/^#/,""); if(!h||!fillOrderText(h)) return;
+}
+/* 홈화면 앱용: 클로드가 준 글(또는 링크)을 복사해 와서 붙여넣기 */
+async function pasteOrder(){
+  let t="";
+  try{ t=await navigator.clipboard.readText(); }catch(e){}
+  if(!/돌쇠/.test(t||"")) t=prompt("클로드가 준 발주 글을 붙여넣으세요 (길게 눌러 붙여넣기)")||"";
+  t=t.trim(); if(!t) return;
+  const i=t.indexOf("#"); if(i>=0) t=t.slice(i+1);
+  t=t.replace(/\s+/g,"");
+  if(!fillOrderText(t)) toast("⚠ 돌쇠 발주 글이 아니에요. 클로드가 준 글 전체를 복사해 주세요");
+}
+function fillOrderText(h){
   let parts; try{ parts=h.split("&").map(x=>{const i=x.indexOf("="); const dec=t=>decodeURIComponent(t.replace(/\+/g," ")).trim(); return i<0?[dec(x),""]:[dec(x.slice(0,i)),dec(x.slice(i+1))];}); }catch(e){ return; }
-  if(!parts.length||parts[0][0]!=="돌쇠") return;
-  try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
+  if(!parts.length||parts[0][0]!=="돌쇠") return false;
+  if(location.hash) try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
   const vi=DB.vendors.findIndex(v=>v.id==="dolsoe"); if(vi<0) return;
   const v=DB.vendors[vi]; let store="비원", date="", rows=[];
   parts.slice(1).forEach(([k,q])=>{ if(k==="가게") store=q; else if(k==="날짜") date=q; else if(k) rows.push([k,q]); });
-  const si=v.stores.findIndex(s=>s.name===store); if(si<0){ toast("⚠ 가게 이름 확인: "+store); return; }
+  const si=v.stores.findIndex(s=>s.name===store); if(si<0){ toast("⚠ 가게 이름 확인: "+store); return true; }
   v.active=si; const st=v.stores[si];
   const items=[]; st.template.forEach(c=>c.forEach(g=>g.items.forEach(it=>items.push(it))));
   const norm=t=>String(t).replace(/\s/g,"").toLowerCase();
@@ -1596,6 +1627,7 @@ function fillFromLink(){
   saveDB(); openVendor(vi);
   if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&$('#dpick')){ $('#dpick').value=date; renderForm(); }
   toast(miss.length?("⚠ 판에 없는 품목: "+miss.join(", ")):("✓ "+Object.keys(st.draft).length+"개 채움 · 📷 이미지 저장 누르세요"));
+  return true;
 }
 fillFromLink();
 window.addEventListener("hashchange",fillFromLink);
