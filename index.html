@@ -1187,21 +1187,58 @@ async function oneMic(){
   const ac=ovAC; try{ if(ac.state!=="running") await ac.resume(); }catch(e){}
   const src=ac.createMediaStreamSource(stream), proc=ac.createScriptProcessor(4096,1,1);
   const R={ac,stream,src,proc,bufs:[],len:0,rate:ac.sampleRate,floor:0,n:0,spoke:false,quiet:0,busy:false,lastLen:0,ctl:null,seq:0};
-  oneRec=R; aiRecording=false;
+  oneRec=R; aiRecording=false; R.live=liveOpen(R);
   proc.onaudioprocess=e=>{
     if(oneRec!==R) return;
     const d=new Float32Array(e.inputBuffer.getChannelData(0)); R.bufs.push(d); R.len+=d.length;
+    if(R.live) R.live.push(d,R.rate);
     let s=0; for(let i=0;i<d.length;i++) s+=d[i]*d[i]; const rms=Math.sqrt(s/d.length), sec=R.len/R.rate;
     if(sec<0.35){ R.floor+=rms; R.n++; }
     else{ const f=R.n?R.floor/R.n:0.005, loud=Math.max(0.02,f*3), quiet=Math.max(0.012,f*1.8);
-      if(rms>loud){ if(!R.spoke) showLive("…","듣는 중"); R.spoke=true; R.quiet=0; }
+      if(rms>loud){ if(!R.spoke&&!(R.live&&R.live.text)) showLive("…","🎤 듣는 중"); R.spoke=true; R.quiet=0; }
       else if(R.spoke&&rms<quiet){ R.quiet+=d.length/R.rate; if(R.quiet>0.8){ oneStop("silence"); return; } }
       else R.quiet=0; }
     if(sec>30){ oneStop("max"); return; }
-    if(R.spoke&&!R.busy&&sec>=1.3&&(R.len-R.lastLen)/R.rate>=0.6) onePartial(R);
+    if(R.spoke&&!R.busy&&sec>=1.3&&(R.len-R.lastLen)/R.rate>=0.6&&!(R.live&&R.live.ok)) onePartial(R);
   };
   src.connect(proc); proc.connect(ac.destination);
   setAI(true); showLive("말하세요","🎤 듣는 중 · 말이 끝나면 자동으로 들어가요");
+}
+/* 말하는 속도에 맞춰 글자 보여주기: 구글 실시간 받아쓰기(Gemini Live)에 소리를 계속 흘려보냄.
+   연결이 안 되면 아래 onePartial(1초마다 묻기)로 자동 대체. 표에 넣는 최종 결과는 따로 정확하게 다시 확인함 */
+const LIVE_SETUPS=[
+  {model:"models/gemini-3.5-transcribe-live", extra:{}},
+  {model:"models/gemini-transcribe-live-1", extra:{}},
+  {model:"models/gemini-3.1-flash-live-preview", extra:{generationConfig:{responseModalities:["TEXT"]},systemInstruction:{parts:[{text:"사용자의 말을 듣기만 하고 아무 대답도 하지 마라."}]}}}
+];
+let liveIdx=0, liveDead=false, liveLastErr="";
+function liveOpen(R){
+  if(liveDead||!window.WebSocket) return null;
+  const key=geminiKey(); if(!key) return null;
+  const L={ok:false,ws:null,q:[],text:"",closed:false,tries:0};
+  const connect=()=>{
+    if(L.closed) return; if(liveIdx>=LIVE_SETUPS.length){ liveDead=true; return; }
+    const cfg=LIVE_SETUPS[liveIdx]; let ready=false;
+    const ws=new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="+encodeURIComponent(key));
+    L.ws=ws;
+    ws.onopen=()=>{ ws.send(JSON.stringify({setup:Object.assign({model:cfg.model,inputAudioTranscription:{}},cfg.extra)})); };
+    ws.onmessage=async ev=>{ let raw=ev.data; if(typeof raw!=="string"){ try{ raw=await (raw.text?raw.text():new Response(raw).text()); }catch(_){ return; } }
+      let d; try{ d=JSON.parse(raw); }catch(_){ return; }
+      if(d.setupComplete!==undefined){ ready=true; L.ok=true; const q=L.q; L.q=[]; q.forEach(m=>ws.send(m)); return; }
+      const sc=d.serverContent; const t=sc&&sc.inputTranscription&&sc.inputTranscription.text;
+      if(t){ L.text+=t; if(oneRec===R) showLive(L.text.trim(),"🎤 듣는 중 · 실시간"); } };
+    ws.onclose=ev=>{ L.ok=false; if(L.closed) return;
+      if(!ready){ liveLastErr=(ev.reason||("code "+ev.code)); liveIdx++; if(L.tries++<LIVE_SETUPS.length) connect(); } };
+    ws.onerror=()=>{};
+  };
+  connect();
+  L.push=(f32,rate)=>{ const ratio=rate/16000, n=Math.floor(f32.length/ratio), pcm=new Int16Array(n);
+    for(let i=0;i<n;i++){ let v=f32[Math.floor(i*ratio)]; v=Math.max(-1,Math.min(1,v)); pcm[i]=v<0?v*0x8000:v*0x7FFF; }
+    const u8=new Uint8Array(pcm.buffer); let bin=""; for(let i=0;i<u8.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));
+    const msg=JSON.stringify({realtimeInput:{audio:{data:btoa(bin),mimeType:"audio/pcm;rate=16000"}}});
+    if(L.ok&&L.ws&&L.ws.readyState===1) L.ws.send(msg); else if(L.q.length<60) L.q.push(msg); };
+  L.close=()=>{ L.closed=true; try{ if(L.ws&&L.ws.readyState===1) L.ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}})); }catch(_){} try{ L.ws&&L.ws.close(); }catch(_){} };
+  return L;
 }
 async function onePartial(R){
   R.busy=true; R.lastLen=R.len; const my=++R.seq; const ctl=new AbortController(); R.ctl=ctl;
@@ -1216,7 +1253,7 @@ async function onePartial(R){
       const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("").trim();
       if(!t) throw new Error("empty"); return t; };
     let txt=""; try{ txt=await Promise.any(ONE_RACE.map(one)); }catch(e){}
-    if(txt&&txt.length<=sec*14+6&&oneRec===R&&my===R.seq) showLive(txt,"🎤 듣는 중");
+    if(txt&&txt.length<=sec*14+6&&oneRec===R&&my===R.seq) showLive(txt,"🎤 듣는 중 · 1초 간격"+(liveDead?" (실시간 연결 안 됨: "+liveLastErr.slice(0,40)+")":""));
   }catch(e){}
   finally{ if(R.ctl===ctl) R.busy=false; }
 }
@@ -1225,6 +1262,7 @@ async function oneStop(reason){
   try{ R.proc.onaudioprocess=null; R.src.disconnect(); R.proc.disconnect(); }catch(e){}
   try{ R.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
   try{ R.ctl&&R.ctl.abort(); }catch(e){}
+  try{ R.live&&R.live.close(); }catch(e){}
   if(!R.spoke&&R.len/R.rate<1.2){ setAI(false); hideLive(); if(reason==="tap") toast("말소리가 안 들렸어요"); return; }
   setAI(false,"⏳ 넣는 중"); showLive(oneLiveText&&oneLiveText!=="말하세요"&&oneLiveText!=="…"?oneLiveText:"…","⏳ 표에 넣는 중");
   try{ await sendOneVoice(recWav(R)); } finally { setAI(false); hideLive(); }
