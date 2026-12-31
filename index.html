@@ -1191,6 +1191,7 @@ async function oneMicStart(){
   try{ if(!ovAC) ovAC=new AC(); if(ovAC.state==="suspended") ovAC.resume(); }catch(e){}   // 아이폰은 누른 순간에 켜야 함
   let stream; try{ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}); }
   catch(e){ toast(e&&e.name==="NotAllowedError"?"마이크가 '차단'됨. 설정에서 마이크를 허용해 주세요":"마이크를 '허용'해야 해요"); return; }
+  if(!oneOpen()||document.hidden){ try{ stream.getTracks().forEach(t=>t.stop()); }catch(e){} return; }
   const ac=ovAC; try{ if(ac.state!=="running") await ac.resume(); }catch(e){}
   const src=ac.createMediaStreamSource(stream), proc=ac.createScriptProcessor(4096,1,1);
   const R={ac,stream,src,proc,rate:ac.sampleRate,chunks:[],pos:0,noise:null,loudT:0,quiet:0,inSpeech:false,segStart:0,lastCut:0,lastSpeechAt:0,
@@ -1423,6 +1424,11 @@ function partialMatches(name){
   return c;
 }
 function findItemByName(name){
+  const bare=String(name||"").replace(/\s*(\d+(\.\d+)?|하나|둘|셋|넷|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|반)\s*(개|박스|빡스|빡|팩|단|망|판|통|봉|봉지|포|병|캔|kg|g|키로|장|롤)?\s*$/,"");
+  if(bare&&bare!==name){ const h=findItemByName0(bare); if(h) return h; }
+  return findItemByName0(name);
+}
+function findItemByName0(name){
   const items=allItems(); const k=normMatch(name||""); if(!k) return null;
   let hit=items.find(i=>i.name===name)||items.find(i=>normMatch(i.name)===k)||aliasItem(name);
   if(!hit){ const c=partialMatches(name); if(c.length===1) hit=c[0]; else if(c.length>1) return null; }
@@ -1433,7 +1439,7 @@ function applyOneVoice(res){
   const st=S(); const before=JSON.stringify(st.draft); const heard=String(res.heard||"").trim();
   const done=[], miss=(Array.isArray(res.unknown)?res.unknown:[]).map(String).filter(Boolean);
   if(res.clear){ if(!confirm("이 발주를 전부 지울까요?")) return; oneUndo.push(before); st.draft={}; done.push("전부 지움"); }
-  else if(res.undo){ const u=oneUndo.pop(); if(!u){ toast((heard?'🎤 "'+heard+'"\n':'')+"되돌릴 게 없어요"); return; } st.draft=JSON.parse(u); done.push("↩ 방금 바꾼 것 되돌림"); }
+  else if(res.undo){ const u=oneUndo.pop(); if(!u){ oneNotice("되돌릴 게 없어요"); return; } st.draft=JSON.parse(u); done.push("↩ 방금 바꾼 것 되돌림"); }
   else {
     (Array.isArray(res.changes)?res.changes:[]).forEach(c=>{ const it=findItemByName(String(c.item||"")); if(!it){ if(c.item) miss.push(String(c.item)); return; }
       let op=String(c.op||"").toLowerCase();
