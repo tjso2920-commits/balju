@@ -78,6 +78,15 @@
   .ov-r.veg{background:#e3f4e1;} .ov-r.k{background:#e5eefb;}
   .ov-r.on{background:#ffd84d;}
   .ov-r.sup{background:#eceff3; color:#445;}
+  .ov-r{cursor:pointer;}
+  .ov-r:active{outline:2px solid #2f6fe0; outline-offset:-2px;}
+  .oe-sub{color:#667; font-size:13px; font-weight:700;}
+  .oe-name{font-size:26px; font-weight:900; margin:2px 0 8px; word-break:keep-all;}
+  .oe-in{width:100%; font-size:24px; font-weight:800; padding:10px 12px; border:2px solid #2f6fe0; border-radius:12px; min-height:56px; font-family:inherit;}
+  .oe-row{display:flex; gap:8px; margin-top:10px;}
+  .oe-row button{flex:1; min-height:52px; font-size:18px; font-weight:900; border-radius:12px; border:1px solid #c7ccd4; background:#fff; color:#111; font-family:inherit;}
+  .oe-row .ok{background:#1fa85a; color:#fff; border:0;}
+  .oe-row .del{color:#e04747; border-color:#e04747;}
   .ov-note{font-style:normal; font-size:.62em; color:#8a6d00; margin-left:4px; font-weight:700;}
   .ov-ctl{display:flex; flex-direction:column; gap:6px; flex:1; justify-content:flex-end; min-height:0; padding-top:6px;}
   .ov-bar{display:flex; gap:6px; padding:6px 4px 0; flex:none; height:64px;}
@@ -220,7 +229,7 @@
   .mrow{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;}
   .toast{position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#000d; color:#fff; padding:11px 16px; border-radius:12px; z-index:99; font-size:14px; font-weight:800; opacity:0; transition:.25s; max-width:min(92vw,420px); width:max-content; text-align:center; line-height:1.5; word-break:keep-all;}
   .toast.on{opacity:1;}
-  .toast{white-space:pre-line;}
+  .toast{white-space:pre-line; pointer-events:none;}   /* 알림이 칸 누르는 걸 막지 않게 */
   body.ov .toast{bottom:auto; top:calc(env(safe-area-inset-top) + 56px);}
 
   #caphold{position:fixed; left:-100000px; top:0; z-index:-1;}
@@ -1214,13 +1223,45 @@ function renderOne(){
     const col=document.createElement('div'); col.className="ov-col"; col.style.gap=GAP+"px";
     c.forEach(g=>{ const ge=document.createElement('div'); ge.className="ov-g";
       ge.innerHTML=g.map(it=>{ const q=A.get(it.id), cat=A.cat(it), note=A.note(it);
-        return `<div class="ov-r ${q?'on':cat}" style="height:${rh}px;font-size:${fs}px"><span class="n">${esc(it.name)}${note?`<i class="ov-note">${esc(note)}</i>`:''}</span>${q?`<span class="q">${esc(q)}</span>`:''}</div>`; }).join('');
+        return `<div class="ov-r ${q?'on':cat}" data-id="${esc(it.id)}" style="height:${rh}px;font-size:${fs}px"><span class="n">${esc(it.name)}${note?`<i class="ov-note">${esc(note)}</i>`:''}</span>${q?`<span class="q">${esc(q)}</span>`:''}</div>`; }).join('');
       col.appendChild(ge); });
     if(ctlInCol&&i===ci){ const cd=document.createElement('div'); cd.className="ov-ctl"; cd.innerHTML=ctl; col.appendChild(cd); }
     board.appendChild(col);
   });
   if(!ctlInCol){ const bar=document.createElement('div'); bar.className="ov-bar"; bar.innerHTML=ctl; o.appendChild(bar); }
+  board.onclick=e=>{ const r=e.target.closest('.ov-r'); if(r&&r.dataset.id) oneEdit(r.dataset.id); };   // 칸 누르면 글로 적기
   if(oneLiveText) showLive(oneLiveText,oneLiveSub);
+}
+/* 칸을 눌러 글로 적기 (음성이 안 될 때·조용히 적고 싶을 때). 버튼은 장갑 낀 손에도 크게 */
+function oneItemOrder(){ const A=ovA(); return A.cols?[].concat(...A.cols().map(c=>[].concat(...c))):[].concat(...A.groups()); }
+function oneEdit(id){
+  const A=ovA(), list=oneItemOrder(); let idx=list.findIndex(it=>it.id===id); if(idx<0) return;
+  const old=$('#oeModal'); if(old) old.remove();
+  const m=document.createElement('div'); m.className="modal"; m.id="oeModal";
+  m.innerHTML=`<div class="card"><div class="oe-sub" id="oeSub"></div><div class="oe-name" id="oeName"></div>
+    <input id="oeIn" class="oe-in" type="text" inputmode="text" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="수량 (예: 2, 1박스, 냉장 1)">
+    <div class="oe-row"><button id="oeMinus">−1</button><button id="oePlus">+1</button>${A.kind==="text"?'<button id="oeCheck">✓ 체크만</button>':''}<button id="oeDel" class="del">✕ 빼기</button></div>
+    <div class="oe-row"><button id="oePrev">◀ 위 칸</button><button id="oeOk" class="ok">저장</button><button id="oeNext">아래 칸 ▶</button></div></div>`;
+  m.onclick=e=>{ if(e.target===m) m.remove(); };   // 바깥 누르면 저장 안 하고 닫기
+  document.body.appendChild(m);
+  const inp=m.querySelector('#oeIn');
+  const load=()=>{ const it=list[idx], q=A.get(it.id); m.querySelector('#oeName').textContent=it.name;
+    m.querySelector('#oeSub').textContent=A.name+" · "+A.storeName()+"   "+(idx+1)+"/"+list.length; inp.value=(q&&q!=="✓")?q:""; };
+  const apply=fn=>{ const before=JSON.stringify(A.snap()); fn(list[idx]);
+    if(JSON.stringify(A.snap())!==before){ oneUndo.push(before); if(oneUndo.length>30) oneUndo.shift(); A.meta().draftDay=todayStr(); saveDB(); renderOne(); A.after(); } };
+  const save=()=>apply(it=>{ const v=inp.value.trim();
+    if(v) A.set(it.id,normalizeQty(v)); else if(A.kind==="text"){ if(A.get(it.id)) A.set(it.id,"✓"); } else A.del(it.id); });   // 모노·인터넷은 수량만 지우면 체크는 유지
+  const step=d=>{ const cur=inp.value.trim()||(A.get(list[idx].id)==="✓"?"1":(A.get(list[idx].id)||"")); const r=cur?qtyAdd(normalizeQty(cur),"1",d):(d>0?"1":"");
+    inp.value=r; apply(it=>{ if(r) A.set(it.id,r); else A.del(it.id); }); };
+  m.querySelector('#oePlus').onclick=()=>step(1);
+  m.querySelector('#oeMinus').onclick=()=>step(-1);
+  m.querySelector('#oeDel').onclick=()=>{ apply(it=>A.del(it.id)); m.remove(); };
+  if(A.kind==="text") m.querySelector('#oeCheck').onclick=()=>{ apply(it=>A.set(it.id,"✓")); m.remove(); };
+  m.querySelector('#oeOk').onclick=()=>{ save(); m.remove(); };
+  m.querySelector('#oePrev').onclick=()=>{ save(); if(idx>0){ idx--; load(); inp.focus(); } };
+  m.querySelector('#oeNext').onclick=()=>{ save(); if(idx<list.length-1){ idx++; load(); inp.focus(); } };
+  inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); save(); m.remove(); } };
+  load(); inp.focus(); try{ inp.select(); }catch(e){}
 }
 window.addEventListener('resize',()=>{ if(oneOpen()) renderOne(); });
 /* ===== 실시간 받아쓰기: 말하는 동안 들은 만큼 계속 보내서 글자를 바로바로 보여주고, 말이 끝나면 최종으로 표에 넣음 ===== */
