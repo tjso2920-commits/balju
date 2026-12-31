@@ -870,6 +870,7 @@ function normMatch(s){
 /* --- 한국어 수사 → 숫자 --- */
 function parseLeadingNum(s){
   let m=s.match(/^\d+(?:\.\d+)?/); if(m) return {num:m[0], len:m[0].length};
+  if(s.startsWith("반")) return {num:"0.5", len:1};   // 반 박스 → 0.5박스
   const TENS={열:10,스물:20,스무:20,서른:30,마흔:40,쉰:50,예순:60,일흔:70,여든:80,아흔:90};
   const ONES={하나:1,한:1,둘:2,두:2,셋:3,세:3,석:3,서:3,넷:4,네:4,너:4,넉:4,다섯:5,여섯:6,일곱:7,여덟:8,아홉:9};
   let i=0,val=0,hit=false;
@@ -1252,7 +1253,7 @@ async function onePartial(R){
   try{
     const b64=await blobB64(recWav(R));
     const sec=R.len/R.rate;
-    const body={contents:[{parts:[{text:'이 오디오는 식당 직원이 식자재를 발주하는 한국어 말이다(말하는 중이라 끝이 잘려 있을 수 있다). 들린 말만 그대로 받아써서 한 줄로 출력하라. 품목 이름은 이 목록의 표기를 참고하되 목록을 출력하지는 마라: '+allItems().map(i=>i.name).join(", ")+'\n설명·따옴표 금지. 말소리가 없으면 아무것도 출력하지 마라.'},{inline_data:{mime_type:"audio/wav",data:b64}}]}],generationConfig:{temperature:0}};
+    const body={contents:[{parts:[{text:'이 오디오는 식당 직원이 식자재를 발주하는 한국어 말이다(말하는 중이라 끝이 잘려 있을 수 있다). 들린 말만 그대로 받아써서 한 줄로 출력하라. 수량 숫자는 아라비아 숫자로 써라(두 개→2개, 세 팩→3팩, 삼백그램→300g). 품목 이름은 이 목록의 표기를 참고하되 목록을 출력하지는 마라: '+allItems().map(i=>i.name).join(", ")+'\n설명·따옴표 금지. 말소리가 없으면 아무것도 출력하지 마라.'},{inline_data:{mime_type:"audio/wav",data:b64}}]}],generationConfig:{temperature:0}};
     const key=geminiKey();
     const one=async x=>{ const b=JSON.parse(JSON.stringify(body)); Object.assign(b.generationConfig,x.gc);
       const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+x.model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(b),signal:ctl.signal});
