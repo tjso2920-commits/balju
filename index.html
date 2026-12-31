@@ -1165,7 +1165,9 @@ async function sendOneVoice(blob){
   const st=S(), items=allItems(), cur={};
   items.forEach(it=>{ if(st.draft[it.id]) cur[it.name]=st.draft[it.id]; });
   const prompt='다음 오디오는 식당 직원이 거래처 "돌쇠"에 식자재 발주를 하면서 하는 한국어 말이다.\n'
-   +'품목은 반드시 [품목목록]의 이름으로 정하라. 발음이 비슷하거나 줄여 말하면 목록의 정확한 표기로 바꿔라(예: 락스→락스말통, 간장→몽고진간장말통, 샐러드→샐러드야채5종).\n'
+   +'품목은 반드시 [품목목록]의 이름으로 정하라. 직원은 이름을 줄이거나 일부만 말한다. 발음이 비슷하거나 일부만 말해도 목록에서 그 말이 가리키는 품목 하나를 찾아 정확한 표기로 바꿔라.\n'
+   +'  예: 땡초어묵→땡초맛어묵, 큐브망고→냉동큐브망고, 큐브치즈→냉동큐브치즈, 쭈꾸미→냉동쭈꾸미, 꽃게→절단꽃게, 락스→락스말통, 간장·진간장→몽고진간장말통, 식초→환만식초말통, 미림→미림말통, 샐러드→샐러드야채5종, 올리브유→엑스트라버진오일, 장갑 에스→라텍스장갑S, 쓰봉→검정쓰봉50L(투명이면 투명쓰봉50L).\n'
+   +'  같은 말이 여러 품목에 해당하면(예: 그냥 "어묵", "장갑", "삼겹살") 추측하지 말고 그 말을 unknown에 넣어라.\n'
    +'[현재발주]는 지금까지 적힌 수량이다. 이번 말에 담긴 변경만 뽑아 아래 형식의 JSON 하나만 출력하라(설명 금지).\n'
    +'{"heard":"들은 말 그대로 받아쓰기","changes":[{"item":"품목목록의 정확한 이름","qty":"바뀐 뒤 최종 수량"}],"undo":false,"clear":false,"unknown":["목록에서 못 찾은 말"]}\n'
    +'규칙:\n'
@@ -1180,9 +1182,16 @@ async function sendOneVoice(blob){
   const res=await geminiJSON({contents:[{parts:[{text:prompt},{inline_data:{mime_type:blob.type||"audio/wav",data:b64}}]}],generationConfig:{temperature:0,response_mime_type:"application/json"}});
   if(res) applyOneVoice(res);
 }
+function partialMatches(name){
+  const k=normMatch(name||""); if(k.length<2) return [];
+  const items=allItems(); const sub=(a,b)=>{ let j=0; for(const ch of b){ if(ch===a[j]) j++; if(j===a.length) return true; } return false; };
+  let c=items.filter(i=>normMatch(i.name).includes(k)); if(!c.length) c=items.filter(i=>sub(k,normMatch(i.name)));
+  return c;
+}
 function findItemByName(name){
   const items=allItems(); const k=normMatch(name||""); if(!k) return null;
   let hit=items.find(i=>i.name===name)||items.find(i=>normMatch(i.name)===k);
+  if(!hit){ const c=partialMatches(name); if(c.length===1) hit=c[0]; else if(c.length>1) return null; }
   if(!hit){ let best=null; items.forEach(i=>{ const d=lev(k,normMatch(i.name)); if(!best||d<best.d) best={i,d}; }); if(best&&best.d<=Math.max(1,Math.ceil(normMatch(best.i.name).length*0.3))) hit=best.i; }
   return hit;
 }
@@ -1200,7 +1209,9 @@ function applyOneVoice(res){
   }
   if(oneUndo.length>30) oneUndo.shift();
   saveDB(); renderOne(); if(viewMode==="form") renderForm();
-  const msg=(heard?'🎤 "'+heard+'"\n':'')+(done.length?"→ "+done.join(" · "):"→ 바뀐 것 없음")+(miss.length?"\n⚠ 판에 없음: "+miss.join(", "):"");
+  const amb=[], none=[]; miss.forEach(w=>{ const c=partialMatches(w); if(c.length>1) amb.push(w+"? ("+c.slice(0,4).map(i=>i.name).join("/")+(c.length>4?"…":"")+")"); else none.push(w); });
+  const msg=(heard?'🎤 "'+heard+'"\n':'')+(done.length?"→ "+done.join(" · "):"→ 바뀐 것 없음")
+    +(amb.length?"\n❓ 어느 거예요: "+amb.join(", "):"")+(none.length?"\n⚠ "+S().name+" 판에 없음: "+none.join(", "):"");
   const d=sentDiff(st); if(d&&!d.empty&&done.length) showChangeSheet(true,msg); else toast(msg);
 }
 /* 카톡으로 보낸 뒤 바뀐 것 */
