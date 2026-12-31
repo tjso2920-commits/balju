@@ -67,7 +67,7 @@
   .ov-top{display:flex; gap:4px; align-items:center; height:48px; padding:2px 4px; flex:none; border-bottom:1px solid #d5d9e0; background:#f6f7f9;}
   .ov-top button,.ov-top select,.ov-top input{height:44px; min-width:44px; border:1px solid #c7ccd4; background:#fff; border-radius:9px; font-size:15px; font-weight:800; color:#111; font-family:inherit; padding:0 8px;}
   .ov-top select{flex:1; min-width:0;}
-  .ov-top input{width:128px; font-size:14px; padding:0 4px;}
+  .ov-top input{width:118px; font-size:14px; padding:0 4px;}
   .ov-board{flex:1; display:flex; gap:3px; padding:4px 4px 0; min-height:0; overflow-x:hidden; overflow-y:auto;}
   .ov-col{flex:1; min-width:0; display:flex; flex-direction:column;}
   .ov-g{border:1px solid #333; border-radius:3px; overflow:hidden; flex:none;}
@@ -1115,7 +1115,6 @@ function applyAIMap(map){
 
 /* ===== 돌쇠 한눈 보기: 폰 한 화면에 전체표 + 음성(Gemini)으로 추가·취소 + 보낸 뒤 바뀐 것만 카톡 글로 ===== */
 let oneUndo=[];
-const ONE_MODELS=["gemini-flash-latest","gemini-flash-lite-latest"];   // 무료로 쓸 수 있는 것 중 받아쓰기 좋은 순서
 function oneOpen(){ const o=$('#oneview'); return !!(o&&!o.classList.contains('hide')); }
 function showOne(){ const o=$('#oneview'); if(!o) return; o.classList.remove('hide'); document.body.classList.add('ov'); showVoiceFabs(false); renderOne(); }
 function hideOne(){ const o=$('#oneview'); if(o) o.classList.add('hide'); document.body.classList.remove('ov'); }
@@ -1128,9 +1127,10 @@ function renderOne(){
   const st=S();
   o.innerHTML=`<div class="ov-top">
       <button onclick="goHome()" aria-label="홈">←</button>
-      <select onchange="oneSetStore(this.value)">${V().stores.map((x,i)=>`<option value="${i}" ${i===V().active?'selected':''}>돌쇠 · ${esc(x.name)}</option>`).join('')}</select>
+      <select onchange="oneSetStore(this.value)">${V().stores.map((x,i)=>`<option value="${i}" ${i===V().active?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
       <input type="date" value="${oneDate()}" onchange="oneSetDate(this.value)">
       <button onclick="clearDraft()" aria-label="수량 초기화">🗑</button>
+      <button onclick="openKeyModal()" aria-label="AI 키">🔑</button>
       <button onclick="onePaper()">📄</button>
     </div><div class="ov-board" id="ovBoard"></div>`;
   const board=$('#ovBoard');
@@ -1165,26 +1165,37 @@ function oneMic(){
   if(!aiRecording){ try{ const AC=window.AudioContext||window.webkitAudioContext; if(AC){ if(!ovAC) ovAC=new AC(); if(ovAC.state==="suspended") ovAC.resume(); } }catch(e){} }
   toggleAIVoice(sendOneVoice);
 }
-let oneNoThink=true;
+/* 빠르게: 가벼운 모델 두 개에 동시에 묻고 먼저 온 답을 씀 (구글이 바쁠 때 한쪽이 느려도 괜찮게) */
+const ONE_RACE=[
+  {model:"gemini-flash-lite-latest", gc:{thinkingConfig:{thinkingLevel:"minimal"}}},
+  {model:"gemini-3.5-flash-lite", gc:{}}
+];
+async function geminiOne(key, model, body, extra, signal){
+  const send=async(gcExtra)=>{
+    const b=JSON.parse(JSON.stringify(body)); Object.assign(b.generationConfig,gcExtra||{});
+    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(b),signal});
+    let j={}; try{j=await r.json();}catch(_){}
+    return {r,j};
+  };
+  let {r,j}=await send(extra);
+  if(!r.ok&&r.status===400&&/thinking/i.test((j.error&&j.error.message)||"")) ({r,j}=await send({}));
+  if(!r.ok){ const e=new Error((j.error&&j.error.message)||("HTTP "+r.status)); e.status=r.status; throw e; }
+  const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("").replace(/```json|```/g,"").trim();
+  return JSON.parse(t);
+}
 async function geminiJSON(body){
   const key=geminiKey(); if(!key){ setGeminiKey(); return null; }
-  const t0=performance.now();
-  for(let attempt=0; attempt<4; attempt++){
-    if(oneNoThink) body.generationConfig.thinkingConfig={thinkingBudget:0}; else delete body.generationConfig.thinkingConfig;
-    const model=ONE_MODELS[Math.min(attempt>>1,ONE_MODELS.length-1)];
+  for(let round=0; round<2; round++){
+    const t0=performance.now(); const ctl=new AbortController();
     try{
-      const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      let j={}; try{j=await r.json();}catch(_){}
-      if(r.ok){ let t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("").replace(/```json|```/g,"").trim();
-        window.lastAIms=Math.round(performance.now()-t0);
-        try{ return JSON.parse(t); }catch(e){ toast("AI 응답을 못 읽었어요 — 다시 말해 주세요"); return null; } }
-      const msg=(j.error&&j.error.message)||("HTTP "+r.status);
-      if(r.status===400&&oneNoThink&&/thinking/i.test(msg)){ oneNoThink=false; attempt--; continue; }
-      if((r.status===400||r.status===401||r.status===403)&&/API key|API_KEY|invalid|UNAUTHENTICATED|PERMISSION|service account/i.test(msg)){ toast("AI 키가 안 맞아요 — 키를 다시 넣어 주세요"); setGeminiKey(); return null; }
-      if(r.status===404&&attempt<3) continue;
-      if(attempt<3&&(r.status>=500||r.status===429||/overload|exhausted|unavailable/i.test(msg))){ setAI(false,"⏳ 다시 시도 중"); await sleep(1000*(attempt+1)); continue; }
-      toast("AI 오류: "+msg); return null;
-    }catch(e){ if(attempt<3){ await sleep(1000*(attempt+1)); continue; } toast("인터넷 연결을 확인해 주세요"); return null; }
+      const res=await Promise.any(ONE_RACE.map(x=>geminiOne(key,x.model,body,x.gc,ctl.signal)));
+      ctl.abort(); window.lastAIms=Math.round(performance.now()-t0); return res;
+    }catch(agg){
+      const errs=(agg&&agg.errors)||[agg]; const msgs=errs.map(e=>(e&&e.message)||"").join(" / ");
+      if(errs.some(e=>e&&(e.status===401||e.status===403||(e.status===400&&/API key|API_KEY|expired|invalid api/i.test(e.message||""))))){ toast("AI 키가 안 맞아요 — 🔑에서 키를 다시 넣어 주세요"); setGeminiKey(); return null; }
+      if(round===0&&errs.some(e=>!e||!e.status||e.status>=500||e.status===429)){ setAI(false,"⏳ 다시 시도 중"); await sleep(600); continue; }
+      toast("AI 오류: "+msgs.slice(0,120)); return null;
+    }
   }
   toast("AI가 바빠요. 잠시 후 다시 눌러 주세요"); return null;
 }
