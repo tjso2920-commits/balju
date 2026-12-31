@@ -61,6 +61,32 @@
   .toolbar .date{background:#fff; border:1px solid #c7ccd4; border-radius:8px; padding:7px 9px; font-size:13px;}
   .toolbar .storename{background:#fff; border:1px solid #2f6fe0; border-radius:8px; padding:7px 9px; font-size:14px; font-weight:800; width:110px;}
   .hint{color:#667; font-size:12px; padding:7px 12px 0;}
+  /* 돌쇠 한눈 보기 (폰 한 화면에 전체표 + 음성 발주) */
+  #oneview{position:fixed; inset:0; z-index:30; background:#fff; display:flex; flex-direction:column; padding-top:env(safe-area-inset-top); padding-bottom:max(env(safe-area-inset-bottom),16px);}
+  #oneview.hide{display:none;}
+  .ov-top{display:flex; gap:4px; align-items:center; height:48px; padding:2px 4px; flex:none; border-bottom:1px solid #d5d9e0; background:#f6f7f9;}
+  .ov-top button,.ov-top select,.ov-top input{height:44px; min-width:44px; border:1px solid #c7ccd4; background:#fff; border-radius:9px; font-size:15px; font-weight:800; color:#111; font-family:inherit; padding:0 8px;}
+  .ov-top select{flex:1; min-width:0;}
+  .ov-top input{width:128px; font-size:14px; padding:0 4px;}
+  .ov-board{flex:1; display:flex; gap:3px; padding:4px 4px 0; min-height:0; overflow-x:hidden; overflow-y:auto;}
+  .ov-col{flex:1; min-width:0; display:flex; flex-direction:column;}
+  .ov-g{border:1px solid #333; border-radius:3px; overflow:hidden; flex:none;}
+  .ov-r{display:flex; align-items:center; border-bottom:1px solid #ddd; padding:0 3px; letter-spacing:-.6px; font-weight:600; white-space:nowrap; background:#fff;}
+  .ov-r:last-child{border-bottom:0;}
+  .ov-r .n{flex:1; min-width:0; overflow:hidden;}
+  .ov-r .q{flex:none; color:#d40000; font-weight:900; margin-left:2px; letter-spacing:-.3px;}
+  .ov-r.veg{background:#e3f4e1;} .ov-r.k{background:#e5eefb;}
+  .ov-r.on{background:#ffd84d;}
+  .ov-ctl{display:flex; flex-direction:column; gap:6px; flex:1; justify-content:flex-end; min-height:0; padding-top:6px;}
+  .ov-bar{display:flex; gap:6px; padding:6px 4px 0; flex:none; height:64px;}
+  .ov-ctl button,.ov-bar button{min-height:44px; border-radius:10px; font-weight:900; border:0; font-size:15px; font-family:inherit; line-height:1.25; padding:4px;}
+  .ov-bar button{flex:1;}
+  .ov-mic{background:#2f6fe0; color:#fff; font-size:17px !important; min-height:60px !important; flex:1 1 auto; white-space:pre-line;}
+  .ov-ctl .ov-mic{max-height:120px;}
+  .ov-mic.on{background:#e04747;}
+  .ov-share{background:#1fa85a; color:#fff;}
+  .ov-chg{background:#ffb020; color:#111;}
+  .chgtext{white-space:pre-wrap; background:#f6f7f9; border:1px solid #d5d9e0; border-radius:10px; padding:12px; font-size:16px; line-height:1.6; margin:8px 0; user-select:text; -webkit-user-select:text;}
   .catbar{display:flex; gap:6px; flex-basis:100%;}
   .catbar button{flex:1; min-height:44px; background:#fff; border:1px solid #c7ccd4; color:#334; border-radius:10px; font-size:14px; font-weight:800;}
   .catbar button.on{background:#111; border-color:#111; color:#fff;}
@@ -189,6 +215,8 @@
   .mrow{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;}
   .toast{position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#000d; color:#fff; padding:11px 16px; border-radius:12px; z-index:99; font-size:14px; font-weight:800; opacity:0; transition:.25s; max-width:min(92vw,420px); width:max-content; text-align:center; line-height:1.5; word-break:keep-all;}
   .toast.on{opacity:1;}
+  .toast{white-space:pre-line;}
+  body.ov .toast{bottom:auto; top:calc(env(safe-area-inset-top) + 56px);}
 
   #caphold{position:fixed; left:-100000px; top:0; z-index:-1;}
   .fab{position:fixed; right:16px; bottom:20px; z-index:40; background:#2f6fe0; color:#fff; border:none; border-radius:26px; padding:13px 18px; font-size:14px; font-weight:800; box-shadow:0 4px 16px rgba(0,0,0,.28);}
@@ -258,6 +286,7 @@
   <button id="voiceHelpBtn" class="fabhelp" onclick="openVoiceHelp()">❓ 음성 사용법</button>
 </div>
 
+<div id="oneview" class="hide"></div>
 <div id="caphold"></div>
 <div class="toast" id="toast"></div>
 
@@ -333,7 +362,7 @@ function saveDB(){try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){sto
 /* ===== Gemini(AI 음성) 설정 ===== */
 /* 아래 GEMINI_API_KEY 에 키를 넣고 배포하면 → 사용자 전원이 이 키로 사용(각자 세팅 불필요).
    비워두면 → 각 기기에서 한 번 키를 입력(기기별 저장). 자세한 차이는 사용방법 참고. */
-const GEMINI_API_KEY="AQ.Ab8RN6IeoA7mg5m2BfazlvSfx8k8-Td9lYSiMv9LyGwdLO-ZYA";
+const GEMINI_API_KEY="";  /* 공개 코드에 키를 넣으면 구글이 막음 → 키는 각 폰의 앱에서 입력 (사용방법 → AI 음성 키 설정) */
 const GEMINI_MODEL="gemini-flash-lite-latest";
 const GEMINI_FALLBACK="gemini-flash-latest";
 const GKEY="baljuFaster_gkey";
@@ -556,7 +585,7 @@ function closeSashimiNotice(){const m=$('#sashimiNoticeModal'); if(m){if(m._clos
 function addVendor(){const nm=prompt("새 발주처 이름"); if(!nm)return;
   DB.vendors.push({id:uid(),name:nm.trim(),active:0,stores:DEFAULT_STORES.map(s=>({id:uid(),name:s,template:defaultTemplate(),draft:{},history:{}}))});
   saveDB(); renderHome();}
-function goHome(){viewMode="form"; showVoiceFabs(false); $('#sheet').classList.add('hide'); $('#textsheet').classList.add('hide'); $('#boardsheet').classList.add('hide'); $('#home').classList.remove('hide'); renderHome();}
+function goHome(){viewMode="form"; showVoiceFabs(false); hideOne(); $('#sheet').classList.add('hide'); $('#textsheet').classList.add('hide'); $('#boardsheet').classList.add('hide'); $('#home').classList.remove('hide'); renderHome();}
 
 /* 시트 */
 function showVoiceFabs(on){ const f=$('#voicefabs'); if(f) f.classList.toggle('hide',!on); }
@@ -568,6 +597,7 @@ function openVendor(i){curVendor=i; catFilter="all";
   showVoiceFabs(true);
   $('#vendorTitle').textContent=V().name+" 발주서";
   renderTabs(); showForm(); window.scrollTo(0,0);
+  if(V().id==="dolsoe") showOne();
   if(!storageOK) toast("⚠ 미리보기라 저장 안됨 · 배포후 폰에서 저장됨");
 }
 function renderTabs(){const t=$('#tabs'); t.innerHTML="";
@@ -610,6 +640,7 @@ function renderToolbar(){
     <button class="btn ok" onclick="saveImage()">📷 이미지 저장</button>
     <button class="btn sm" onclick="clearDraft()">수량 초기화</button>
     ${editMode?`<button class="btn sm warn" onclick="resetTemplate()">기본폼 복원</button>`:''}
+    ${(!editMode&&V().id==="dolsoe")?`<button class="btn acc" style="min-height:44px" onclick="showOne()">📱 한눈 보기</button>`:''}
     ${(!editMode&&V().id==="dolsoe")?`<div class="catbar">${[["all","전체"],["gj","공산품·잡"],["veg","야채"]].map(([k,l])=>`<button class="${catFilter===k?'on':''}" onclick="setCat('${k}')">${l}</button>`).join("")}</div>`:''}`;
   if(editMode) $('#snameEdit').onchange=e=>{S().name=e.target.value.trim()||S().name; saveDB(); renderTabs();};
   $('#hint').textContent=editMode
@@ -624,7 +655,7 @@ function itemCat(name){ if(DOLSOE_KEEP.includes(name)) return null; return DOLSO
 function catShown(it){ return catFilter==="all"||editMode||V().id!=="dolsoe"||itemCat(it.name)===catFilter; }
 function setCat(k){ catFilter=k; renderToolbar(); renderForm(); window.scrollTo(0,0); }
 function toggleEdit(){editMode=!editMode; $('#editBtn').textContent=editMode?"✓ 완료":"✎ 편집"; $('#editBtn').classList.toggle('acc',editMode); renderToolbar(); renderForm();}
-function clearDraft(){if(!confirm("입력한 수량 전부 지울까?"))return; S().draft={}; saveDB(); renderForm(); toast("수량 초기화");}
+function clearDraft(){if(!confirm("입력한 수량 전부 지울까?"))return; S().draft={}; delete S().sent; oneUndo=[]; saveDB(); renderForm(); if(oneOpen()) renderOne(); toast("수량 초기화");}
 
 /* 라이브 종이폼 */
 function renderForm(){
@@ -952,8 +983,9 @@ async function toggleVoice(){
 
 /* ===== AI 음성(Gemini 오디오) ===== */
 let mediaRec=null, aChunks=[], aiRecording=false, aiAutoStopTimer=null;
-function setAI(on,label){const b=$('#aiBtn'); if(b){b.classList.toggle('on',on); b.textContent=label||(on?"🔴 녹음중":"🤖 AI");}}
-async function toggleAIVoice(){
+function setAI(on,label){const b=$('#aiBtn'); if(b){b.classList.toggle('on',on); b.textContent=label||(on?"🔴 녹음중":"🤖 AI");}
+  const o=$('#ovMic'); if(o){o.classList.toggle('on',on); o.textContent=on?"🔴 듣는 중\n누르면 끝":(label||"🎤 말하기");}}
+async function toggleAIVoice(onBlob){
   if(!geminiKey()){ toast("먼저 AI 키를 넣어줘 (사용방법 → AI 음성 키 설정)"); setGeminiKey(); return; }
   if(aiRecording){ clearTimeout(aiAutoStopTimer); try{mediaRec.stop();}catch(_){} return; }
   if(inApp()){ showInAppBanner(); toast("카톡 안에서는 녹음이 막혀요. 위 '"+recommendedBrowser()+"로 열기' 버튼을 눌러줘"); return; }
@@ -966,10 +998,11 @@ async function toggleAIVoice(){
     let mime="audio/webm"; if(window.MediaRecorder && !MediaRecorder.isTypeSupported(mime)) mime=MediaRecorder.isTypeSupported("audio/mp4")?"audio/mp4":"";
     aChunks=[]; mediaRec=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream);
     mediaRec.ondataavailable=e=>{ if(e.data&&e.data.size) aChunks.push(e.data); };
-    mediaRec.onstop=async()=>{ stream.getTracks().forEach(t=>t.stop()); aiRecording=false; setAI(false,"⏳ 인식중");
+    const handler=(typeof onBlob==="function")?onBlob:sendToGemini;
+    mediaRec.onstop=async()=>{ stream.getTracks().forEach(t=>t.stop()); aiRecording=false; setAI(false,"⏳ 알아듣는 중");
       let blob=new Blob(aChunks,{type:(mediaRec.mimeType||"audio/webm").split(";")[0]});
       try{ blob=await blobToWav(blob); }catch(e){ /* 변환 실패 시 원본으로 전송 */ }
-      await sendToGemini(blob); setAI(false); };
+      await handler(blob); setAI(false); };
     mediaRec.start(); aiRecording=true; setAI(true); toast("🔴 녹음 중… 다시 누르면 인식. 예: 숙주 한 박스, 쑥갓 삼백그램");
     clearTimeout(aiAutoStopTimer);
     aiAutoStopTimer=setTimeout(()=>{ if(aiRecording){ toast("⏱ 30초 지나 자동으로 인식 시작할게"); try{mediaRec.stop();}catch(_){} } },30000);
@@ -1059,6 +1092,154 @@ function applyAIMap(map){
   toast("🤖 "+applied.join(", "));
 }
 
+
+/* ===== 돌쇠 한눈 보기: 폰 한 화면에 전체표 + 음성(Gemini)으로 추가·취소 + 보낸 뒤 바뀐 것만 카톡 글로 ===== */
+let oneUndo=[];
+const ONE_MODELS=["gemini-flash-latest","gemini-flash-lite-latest"];   // 무료로 쓸 수 있는 것 중 받아쓰기 좋은 순서
+function oneOpen(){ const o=$('#oneview'); return !!(o&&!o.classList.contains('hide')); }
+function showOne(){ const o=$('#oneview'); if(!o) return; o.classList.remove('hide'); document.body.classList.add('ov'); showVoiceFabs(false); renderOne(); }
+function hideOne(){ const o=$('#oneview'); if(o) o.classList.add('hide'); document.body.classList.remove('ov'); }
+function onePaper(){ hideOne(); showVoiceFabs(true); renderToolbar(); renderForm(); }
+function oneDate(){ return ($('#dpick')&&$('#dpick').value)||todayStr(); }
+function oneSetDate(v){ if($('#dpick')) $('#dpick').value=v; renderForm(); renderOne(); }
+function oneSetStore(i){ V().active=+i; saveDB(); oneUndo=[]; renderTabs(); renderToolbar(); renderForm(); renderOne(); }
+function renderOne(){
+  const o=$('#oneview'); if(!o||o.classList.contains('hide')) return;
+  const st=S();
+  o.innerHTML=`<div class="ov-top">
+      <button onclick="goHome()" aria-label="홈">←</button>
+      <select onchange="oneSetStore(this.value)">${V().stores.map((x,i)=>`<option value="${i}" ${i===V().active?'selected':''}>돌쇠 · ${esc(x.name)}</option>`).join('')}</select>
+      <input type="date" value="${oneDate()}" onchange="oneSetDate(this.value)">
+      <button onclick="clearDraft()" aria-label="수량 초기화">🗑</button>
+      <button onclick="onePaper()">📄</button>
+    </div><div class="ov-board" id="ovBoard"></div>`;
+  const board=$('#ovBoard');
+  const cols=st.template.map(c=>c.filter(g=>g.items.length)).filter(c=>c.length);
+  const GAP=4;
+  const need=(c,rh)=>c.reduce((a,g)=>a+g.items.length*rh+2,0)+GAP*(c.length-1);
+  const fit=h=>Math.min(...cols.map(c=>{ const rows=c.reduce((a,g)=>a+g.items.length,0); return (h-GAP*(c.length-1)-2*c.length)/rows; }));
+  let H=board.clientHeight-6, rh=Math.max(15,Math.min(28,fit(H)));
+  // 버튼 자리: 제일 짧은 칸 아래 남는 곳. 모자라면 아래쪽 줄로
+  const d=sentDiff(st), chgBtn=!!(d&&!d.empty);
+  let spare=-1, ci=-1; cols.forEach((c,i)=>{ const left=H-need(c,rh); if(left>spare){spare=left; ci=i;} });
+  const ctlInCol=spare>=(chgBtn?166:116);
+  if(!ctlInCol){ H-=64; rh=Math.max(15,Math.min(28,fit(H))); }
+  const fs=Math.max(10,Math.min(15,rh*0.58));
+  const ctl=`<button class="ov-mic" id="ovMic" onclick="oneMic()">${aiRecording?"🔴 듣는 중\n누르면 끝":"🎤 말하기"}</button>
+    ${chgBtn?`<button class="ov-chg" onclick="showChangeSheet()">💬 추가·취소 글</button>`:''}
+    <button class="ov-share" onclick="oneShare()">📤 카톡 공유</button>`;
+  cols.forEach((c,i)=>{
+    const col=document.createElement('div'); col.className="ov-col"; col.style.gap=GAP+"px";
+    c.forEach(g=>{ const ge=document.createElement('div'); ge.className="ov-g";
+      ge.innerHTML=g.items.map(it=>{ const q=st.draft[it.id]; const cat=itemCat(it.name);
+        return `<div class="ov-r ${q?'on':(cat==='veg'?'veg':(cat?'':'k'))}" style="height:${rh}px;font-size:${fs}px"><span class="n">${esc(it.name)}</span>${q?`<span class="q">${esc(q)}</span>`:''}</div>`; }).join('');
+      col.appendChild(ge); });
+    if(ctlInCol&&i===ci){ const cd=document.createElement('div'); cd.className="ov-ctl"; cd.innerHTML=ctl; col.appendChild(cd); }
+    board.appendChild(col);
+  });
+  if(!ctlInCol){ const bar=document.createElement('div'); bar.className="ov-bar"; bar.innerHTML=ctl; o.appendChild(bar); }
+}
+window.addEventListener('resize',()=>{ if(oneOpen()) renderOne(); });
+function oneMic(){ toggleAIVoice(sendOneVoice); }
+async function geminiJSON(body){
+  const key=geminiKey(); if(!key){ setGeminiKey(); return null; }
+  for(let attempt=0; attempt<4; attempt++){
+    const model=ONE_MODELS[Math.min(attempt>>1,ONE_MODELS.length-1)];
+    try{
+      const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      let j={}; try{j=await r.json();}catch(_){}
+      if(r.ok){ let t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("").replace(/```json|```/g,"").trim();
+        try{ return JSON.parse(t); }catch(e){ toast("AI 응답을 못 읽었어요 — 다시 말해 주세요"); return null; } }
+      const msg=(j.error&&j.error.message)||("HTTP "+r.status);
+      if((r.status===400||r.status===401||r.status===403)&&/API key|API_KEY|invalid|UNAUTHENTICATED|PERMISSION|service account/i.test(msg)){ toast("AI 키가 안 맞아요 — 키를 다시 넣어 주세요"); setGeminiKey(); return null; }
+      if(r.status===404&&attempt<3) continue;
+      if(attempt<3&&(r.status>=500||r.status===429||/overload|exhausted|unavailable/i.test(msg))){ setAI(false,"⏳ 다시 시도 중"); await sleep(1000*(attempt+1)); continue; }
+      toast("AI 오류: "+msg); return null;
+    }catch(e){ if(attempt<3){ await sleep(1000*(attempt+1)); continue; } toast("인터넷 연결을 확인해 주세요"); return null; }
+  }
+  toast("AI가 바빠요. 잠시 후 다시 눌러 주세요"); return null;
+}
+async function sendOneVoice(blob){
+  if(!geminiKey()){ setGeminiKey(); return; }
+  let b64; try{ b64=await blobB64(blob); }catch(e){ toast("녹음 처리 오류"); return; }
+  const st=S(), items=allItems(), cur={};
+  items.forEach(it=>{ if(st.draft[it.id]) cur[it.name]=st.draft[it.id]; });
+  const prompt='다음 오디오는 식당 직원이 거래처 "돌쇠"에 식자재 발주를 하면서 하는 한국어 말이다.\n'
+   +'품목은 반드시 [품목목록]의 이름으로 정하라. 발음이 비슷하거나 줄여 말하면 목록의 정확한 표기로 바꿔라(예: 락스→락스말통, 간장→몽고진간장말통, 샐러드→샐러드야채5종).\n'
+   +'[현재발주]는 지금까지 적힌 수량이다. 이번 말에 담긴 변경만 뽑아 아래 형식의 JSON 하나만 출력하라(설명 금지).\n'
+   +'{"heard":"들은 말 그대로 받아쓰기","changes":[{"item":"품목목록의 정확한 이름","qty":"바뀐 뒤 최종 수량"}],"undo":false,"clear":false,"unknown":["목록에서 못 찾은 말"]}\n'
+   +'규칙:\n'
+   +'- qty는 바뀐 뒤의 최종 수량이다. 새로 말한 품목은 말한 수량. 수량을 말하지 않았으면 "1".\n'
+   +'- "더", "추가로" → 현재 수량에 더한 값(현재 1단 + "하나 더" → "2단"). "줄여", "하나 빼" → 뺀 값. 0 이하가 되면 "".\n'
+   +'- 품목 빼/취소/없던 걸로/안 시켜/지워 → qty "".\n'
+   +'- 수량은 숫자+단위(한 박스→1박스, 두 단→2단, 삼백그램→300g, 반 박스→0.5박스, 한 개·하나→1, 세 팩→3팩).\n'
+   +'- "방금 거 취소", "아까 그거 취소", "되돌려" → undo:true, changes는 [].\n'
+   +'- "전부 취소", "처음부터", "다 지워" → clear:true, changes는 [].\n'
+   +'- 알아들을 수 없으면 changes는 [], heard에 들린 대로.\n\n'
+   +'[품목목록] '+items.map(i=>i.name).join(", ")+'\n[현재발주] '+JSON.stringify(cur);
+  const res=await geminiJSON({contents:[{parts:[{text:prompt},{inline_data:{mime_type:blob.type||"audio/wav",data:b64}}]}],generationConfig:{temperature:0,response_mime_type:"application/json"}});
+  if(res) applyOneVoice(res);
+}
+function findItemByName(name){
+  const items=allItems(); const k=normMatch(name||""); if(!k) return null;
+  let hit=items.find(i=>i.name===name)||items.find(i=>normMatch(i.name)===k);
+  if(!hit){ let best=null; items.forEach(i=>{ const d=lev(k,normMatch(i.name)); if(!best||d<best.d) best={i,d}; }); if(best&&best.d<=Math.max(1,Math.ceil(normMatch(best.i.name).length*0.3))) hit=best.i; }
+  return hit;
+}
+function applyOneVoice(res){
+  const st=S(); const before=JSON.stringify(st.draft); const heard=String(res.heard||"").trim();
+  const done=[], miss=(Array.isArray(res.unknown)?res.unknown:[]).map(String).filter(Boolean);
+  if(res.clear){ if(!confirm("이 발주를 전부 지울까요?")) return; oneUndo.push(before); st.draft={}; done.push("전부 지움"); }
+  else if(res.undo){ const u=oneUndo.pop(); if(!u){ toast((heard?'🎤 "'+heard+'"\n':'')+"되돌릴 게 없어요"); return; } st.draft=JSON.parse(u); done.push("↩ 방금 바꾼 것 되돌림"); }
+  else {
+    (Array.isArray(res.changes)?res.changes:[]).forEach(c=>{ const it=findItemByName(String(c.item||"")); if(!it){ if(c.item) miss.push(String(c.item)); return; }
+      const q=String(c.qty==null?"":c.qty).trim(); const had=st.draft[it.id];
+      if(!q){ if(had){ delete st.draft[it.id]; done.push(it.name+" ✕"); } else done.push(it.name+"(원래 없음)"); }
+      else { const nq=normalizeQty(q)||q; st.draft[it.id]=nq; done.push(it.name+" "+nq); } });
+    if(JSON.stringify(st.draft)!==before) oneUndo.push(before);
+  }
+  if(oneUndo.length>30) oneUndo.shift();
+  saveDB(); renderOne(); if(viewMode==="form") renderForm();
+  const msg=(heard?'🎤 "'+heard+'"\n':'')+(done.length?"→ "+done.join(" · "):"→ 바뀐 것 없음")+(miss.length?"\n⚠ 판에 없음: "+miss.join(", "):"");
+  const d=sentDiff(st); if(d&&!d.empty&&done.length) showChangeSheet(true,msg); else toast(msg);
+}
+/* 카톡으로 보낸 뒤 바뀐 것 */
+function sentDiff(st){
+  if(!st.sent||st.sent.date!==oneDate()) return null;
+  const a=st.sent.draft||{}, b=st.draft, add=[], del=[], chg=[];
+  allItems().forEach(it=>{ const x=a[it.id], y=b[it.id];
+    if(!x&&y) add.push(it.name+" "+y); else if(x&&!y) del.push(it.name); else if(x&&y&&x!==y) chg.push(it.name+" "+x+"→"+y); });
+  return {add,del,chg,empty:!add.length&&!del.length&&!chg.length};
+}
+function changeText(){
+  const d=sentDiff(S()); if(!d||d.empty) return "";
+  const md=oneDate().slice(5).replace("-","/"); const L=[S().name+" 돌쇠 발주 추가·변경 ("+md+")"];
+  if(d.add.length) L.push("추가: "+d.add.join(", ")); if(d.del.length) L.push("취소: "+d.del.join(", ")); if(d.chg.length) L.push("변경: "+d.chg.join(", "));
+  return L.join("\n");
+}
+function showChangeSheet(auto,heardMsg){
+  const t=changeText(); if(!t){ if(!auto) toast("보낸 뒤 바뀐 게 없어요"); return; }
+  const old=$('#chgModal'); if(old) old.remove();
+  const m=document.createElement('div'); m.className="modal"; m.id="chgModal";
+  m.innerHTML=`<div class="card">${heardMsg?`<div style="font-size:14px;font-weight:800;color:#2f6fe0;white-space:pre-line;margin-bottom:6px">${esc(heardMsg)}</div>`:''}<h3>💬 카톡에 보낼 글</h3><div class="chgtext">${esc(t).replace(/>/g,'&gt;')}</div>
+    <div class="mrow"><button class="btn ok bigshare" id="chgCopy" style="min-height:52px">📋 복사하기</button><button class="btn" id="chgClose" style="min-height:52px">닫기</button></div>
+    <div class="hint" style="padding:6px 2px 0">복사하면 카톡 발주방에 붙여넣기만 하면 돼요. 다음 글은 그 뒤에 바뀐 것만 나와요.</div></div>`;
+  m.onclick=e=>{ if(e.target===m) m.remove(); };
+  document.body.appendChild(m);
+  m.querySelector('#chgClose').onclick=()=>m.remove();
+  m.querySelector('#chgCopy').onclick=async()=>{ const ok=await copyText(t);
+    if(ok){ const st=S(); st.sent={at:Date.now(),date:oneDate(),draft:JSON.parse(JSON.stringify(st.draft))}; saveDB(); m.remove(); renderOne(); toast("복사됨 · 카톡 발주방에 붙여넣기 하세요"); }
+    else toast("복사가 안 됐어요. 글을 길게 눌러 직접 복사해 주세요"); };
+}
+async function copyText(t){
+  try{ if(navigator.clipboard&&window.isSecureContext){ await navigator.clipboard.writeText(t); return true; } }catch(e){}
+  try{ const ta=document.createElement('textarea'); ta.value=t; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.top='-1000px'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0,t.length); const ok=document.execCommand('copy'); ta.remove(); return ok; }catch(e){ return false; }
+}
+async function oneShare(){
+  const st=S(); if(!Object.keys(st.draft).length){ toast("아직 체크한 품목이 없어요"); return; }
+  st.sent={at:Date.now(),date:oneDate(),draft:JSON.parse(JSON.stringify(st.draft))}; saveDB();
+  await saveImage(); renderOne();
+}
 
 /* 찾기 */
 function renderFind(){
@@ -1623,7 +1804,7 @@ function fillOrderText(h){
   st.draft={}; const miss=[];
   rows.forEach(([name,q])=>{ const it=items.find(i=>i.name===name)||items.find(i=>norm(i.name)===norm(name)); if(it&&q) st.draft[it.id]=q; else if(!it) miss.push(name); });
   saveDB(); openVendor(vi);
-  if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&$('#dpick')){ $('#dpick').value=date; renderForm(); }
+  if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&$('#dpick')){ $('#dpick').value=date; renderForm(); renderOne(); }
   if(miss.length){ toast("⚠ 판에 없는 품목: "+miss.join(", ")); return true; }
   // 바로 발주서 이미지를 만들어 공유창을 띄움 → '📤 공유하기 (카톡으로)' 한 번만 누르면 됨
   setTimeout(()=>saveImage(),300);
