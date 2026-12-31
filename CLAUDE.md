@@ -61,7 +61,9 @@
 관련 상수:
 - `GEMINI_MODEL = "gemini-flash-lite-latest"`
 - `GEMINI_FALLBACK = "gemini-flash-latest"`
-- `ONE_MODELS = ["gemini-flash-latest","gemini-flash-lite-latest"]` — 돌쇠 한눈 보기 음성 발주용 (받아쓰기 정확도 우선)
+- `ONE_RACE` — 돌쇠 한눈 보기 음성 발주용 가벼운 모델 2개 (`gemini-flash-lite-latest` 생각 최소 → 1.5초 안에 답 없거나 실패하면 `gemini-3.5-flash-lite`). 무거운 Flash는 생각하느라 수십 초 걸려서 쓰지 않음.
+- `LIVE_SETUPS` — 말하는 동안 글자를 바로 보여주는 구글 실시간 받아쓰기(웹소켓). 안 되면 1초 간격 방식(`onePartial`)으로 자동 대체. 검은 칸 작은 글씨에 상태 표시.
+- 수량 더하기·빼기는 AI가 아니라 앱이 계산 (`qtyAdd`). 현장 별명은 `ITEM_ALIAS`, 단위 줄임말은 `UNIT_MAP`.
 
 ## 돌쇠 한눈 보기
 

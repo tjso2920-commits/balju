@@ -87,7 +87,8 @@
   .ov-share{background:#1fa85a; color:#fff;}
   .ov-chg{background:#ffb020; color:#111;}
   .ov-live{position:absolute; left:8px; right:8px; top:calc(env(safe-area-inset-top) + 54px); z-index:5; background:rgba(17,17,17,.88); color:#fff; border-radius:12px; padding:8px 12px; font-size:18px; font-weight:800; line-height:1.4; word-break:keep-all; pointer-events:none;}
-  .ov-live small{display:block; font-size:13px; font-weight:700; color:#9fd0ff; margin-bottom:2px;}
+  .ov-live small{display:block; font-size:12px; font-weight:700; color:#9fd0ff; margin-bottom:2px;}
+  .ov-live em{display:block; font-style:normal; font-size:13px; font-weight:800; color:#8fe39a; margin-top:3px; white-space:pre-line;}
   .chgtext{white-space:pre-wrap; background:#f6f7f9; border:1px solid #d5d9e0; border-radius:10px; padding:12px; font-size:16px; line-height:1.6; margin:8px 0; user-select:text; -webkit-user-select:text;}
   .catbar{display:flex; gap:6px; flex-basis:100%;}
   .catbar button{flex:1; min-height:44px; background:#fff; border:1px solid #c7ccd4; color:#334; border-radius:10px; font-size:14px; font-weight:800;}
@@ -587,7 +588,7 @@ function closeSashimiNotice(){const m=$('#sashimiNoticeModal'); if(m){if(m._clos
 function addVendor(){const nm=prompt("새 발주처 이름"); if(!nm)return;
   DB.vendors.push({id:uid(),name:nm.trim(),active:0,stores:DEFAULT_STORES.map(s=>({id:uid(),name:s,template:defaultTemplate(),draft:{},history:{}}))});
   saveDB(); renderHome();}
-function goHome(){viewMode="form"; showVoiceFabs(false); hideOne(); $('#sheet').classList.add('hide'); $('#textsheet').classList.add('hide'); $('#boardsheet').classList.add('hide'); $('#home').classList.remove('hide'); renderHome();}
+function goHome(){viewMode="form"; showVoiceFabs(false); hideOne(); if(DB.lastOne){ delete DB.lastOne; saveDB(); } $('#sheet').classList.add('hide'); $('#textsheet').classList.add('hide'); $('#boardsheet').classList.add('hide'); $('#home').classList.remove('hide'); renderHome();}
 
 /* 시트 */
 function showVoiceFabs(on){ const f=$('#voicefabs'); if(f) f.classList.toggle('hide',!on); }
@@ -779,7 +780,7 @@ function openShare(url,filename){
   m.onclick=e=>{if(e.target===m)m.remove();};
   m.querySelector('#cl').onclick=()=>m.remove();
   m.querySelector('#sh').onclick=()=>shareImage(url,filename);
-  m.querySelector('#dl').onclick=()=>{const a=document.createElement('a'); a.download=filename; a.href=url; a.click(); toast("사진 저장됨");};
+  m.querySelector('#dl').onclick=()=>{const a=document.createElement('a'); a.download=filename; a.href=url; a.click(); toast("사진 저장됨"); if(window._afterShare){ window._afterShare(); window._afterShare=null; }};
   document.body.appendChild(m);
 }
 async function shareImage(url,filename){
@@ -788,8 +789,10 @@ async function shareImage(url,filename){
     const file=new File([blob],filename,{type:"image/png"});
     if(navigator.canShare && navigator.canShare({files:[file]})){
       await navigator.share({files:[file]});
+      if(window._afterShare){ window._afterShare(); window._afterShare=null; }
     }else{
       const a=document.createElement('a'); a.download=filename; a.href=url; a.click();
+      if(window._afterShare){ window._afterShare(); window._afterShare=null; }
       toast("이 브라우저는 바로공유 미지원 → 사진저장됨");
     }
   }catch(e){ if(e && e.name!=="AbortError") toast("공유 취소됨"); }
@@ -891,18 +894,19 @@ function parseLeadingNum(s){
 /* --- 단위 말 → 기호 --- */
 const UNIT_MAP=[["킬로그램","kg"],["킬로그람","kg"],["키로그램","kg"],["킬로","kg"],["키로","kg"],["케이지","kg"],["kg","kg"],
   ["그램","g"],["그람","g"],["g","g"],["리터","L"],["밀리리터","ml"],["밀리","ml"],["ml","ml"],["cc","cc"],
-  ["박스","박스"],["빡스","박스"],["상자","박스"],["봉지","봉"],["봉","봉"],["팩","팩"],["단","단"],["망","망"],
+  ["박스","박스"],["빡스","박스"],["빡","박스"],["박","박스"],["상자","박스"],["케이스","박스"],["빽","팩"],["포대","포"],["봉다리","봉"],["이에이","개"],["피스","개"],["봉지","봉"],["봉","봉"],["팩","팩"],["단","단"],["망","망"],
   ["판","판"],["근","근"],["포","포"],["통","통"],["병","병"],["캔","캔"],["말","말"],["되","되"],["마리","마리"],
   ["개","개"],["알","알"],["장","장"],["줄","줄"],["컵","컵"],["자루","자루"],["묶음","묶음"],["세트","세트"]]
   .sort((a,b)=>b[0].length-a[0].length);
 /* --- 수량 문자열 정규화: "한박스"→"1박스", "삼백그램"→"300g" --- */
 function normalizeQty(raw){
-  let s=(raw||"").replace(/\s+/g,"").trim(); if(!s) return "1";
+  let s=(raw||"").replace(/\s+/g,"").trim().replace(/(만|요|씩|정도|쯤|이요|주세요|줘요|줘|추가|더)+$/,""); if(!s) return "1";
   let numStr="", rest=s;
   const n=parseLeadingNum(s); if(n){numStr=n.num; rest=s.slice(n.len);}
   let unit="";
   for(const [k,v] of UNIT_MAP){ if(rest.startsWith(k)){unit=v; rest=rest.slice(k.length); break;} }
   if(!unit){ for(const [k,v] of UNIT_MAP){ if(rest.includes(k)){unit=v; break;} } }
+  if(numStr&&unit&&/^반/.test(rest)&&!numStr.includes(".")) numStr=String(+numStr+0.5);   // 한 박스 반 → 1.5박스
   if(numStr&&unit) return numStr+unit;
   if(numStr) return numStr+(rest.replace(/^\s+/,"")||"");
   if(unit) return "1"+unit;
@@ -1119,12 +1123,13 @@ function applyAIMap(map){
 /* ===== 돌쇠 한눈 보기: 폰 한 화면에 전체표 + 음성(Gemini)으로 추가·취소 + 보낸 뒤 바뀐 것만 카톡 글로 ===== */
 let oneUndo=[];
 function oneOpen(){ const o=$('#oneview'); return !!(o&&!o.classList.contains('hide')); }
-function showOne(){ const o=$('#oneview'); if(!o) return; o.classList.remove('hide'); document.body.classList.add('ov'); showVoiceFabs(false); renderOne(); }
-function hideOne(){ const o=$('#oneview'); if(o) o.classList.add('hide'); document.body.classList.remove('ov'); }
+function showOne(){ const o=$('#oneview'); if(!o) return; try{ DB.lastOne={at:Date.now()}; saveDB(); }catch(e){} o.classList.remove('hide'); document.body.classList.add('ov'); showVoiceFabs(false); renderOne(); }
+function hideOne(){ if(oneRec) oneStop("cancel"); const o=$('#oneview'); if(o) o.classList.add('hide'); document.body.classList.remove('ov'); }
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&oneRec) oneStop(oneRec.spoke?"hidden":"cancel"); });
 function onePaper(){ hideOne(); showVoiceFabs(true); renderToolbar(); renderForm(); }
 function oneDate(){ return ($('#dpick')&&$('#dpick').value)||todayStr(); }
 function oneSetDate(v){ if($('#dpick')) $('#dpick').value=v; renderForm(); renderOne(); }
-function oneSetStore(i){ V().active=+i; saveDB(); oneUndo=[]; renderTabs(); renderToolbar(); renderForm(); renderOne(); }
+function oneSetStore(i){ if(oneRec) oneStop("cancel"); V().active=+i; saveDB(); oneUndo=[]; renderTabs(); renderToolbar(); renderForm(); renderOne(); }
 function renderOne(){
   const o=$('#oneview'); if(!o||o.classList.contains('hide')) return;
   const st=S();
@@ -1168,7 +1173,7 @@ window.addEventListener('resize',()=>{ if(oneOpen()) renderOne(); });
 let oneRec=null, oneLiveText="", oneLiveSub="";
 function showLive(t,sub){ oneLiveText=t; oneLiveSub=sub||""; const o=$('#oneview'); if(!o) return; let el=$('#ovLive');
   if(!el){ el=document.createElement('div'); el.id="ovLive"; el.className="ov-live"; o.appendChild(el); }
-  el.innerHTML=(sub?`<small>${esc(sub)}</small>`:"")+esc(t); }
+  el.innerHTML=(sub?`<small>${esc(sub)}</small>`:"")+esc(t)+(oneLiveRes?`<em>${esc(oneLiveRes)}</em>`:""); }
 function hideLive(){ oneLiveText=""; oneLiveSub=""; const el=$('#ovLive'); if(el) el.remove(); }
 function recWav(R){
   const all=new Float32Array(R.len); let o=0; R.bufs.forEach(b=>{ all.set(b,o); o+=b.length; });
@@ -1176,6 +1181,15 @@ function recWav(R){
   for(let i=0;i<n;i++){ const s0=Math.floor(i*ratio), s1=Math.min(all.length,Math.floor((i+1)*ratio)); let sum=0; for(let j=s0;j<s1;j++) sum+=all[j]; out[i]=sum/Math.max(1,s1-s0); }
   return encodeWav(out,16000);
 }
+/* 계속 듣기: 🎤 한 번 누르면 말을 멈출 때마다 그 부분을 바로 표에 넣고, 마이크는 계속 켜 둠.
+   🎤를 다시 누르거나, 6초 동안 말이 없으면 끝. (말하다 잠깐 쉬어도 뒷말이 잘리지 않게) */
+let oneLiveRes="";
+function segWav(f32,rate){ const ratio=rate/16000, n=Math.floor(f32.length/ratio), out=new Float32Array(n);
+  for(let i=0;i<n;i++){ const s0=Math.floor(i*ratio), s1=Math.min(f32.length,Math.floor((i+1)*ratio)); let sum=0; for(let j=s0;j<s1;j++) sum+=f32[j]; out[i]=sum/Math.max(1,s1-s0); }
+  return encodeWav(out,16000); }
+function recSlice(R,from,to){ const out=new Float32Array(Math.max(0,to-from)); let o=0;
+  for(const c of R.chunks){ const cs=c.at, ce=c.at+c.d.length; if(ce<=from||cs>=to) continue; const a=Math.max(from,cs)-cs, b=Math.min(to,ce)-cs; out.set(c.d.subarray(a,b),o); o+=b-a; }
+  return out.subarray(0,o); }
 async function oneMic(){
   if(oneRec){ oneStop("tap"); return; }
   if(!geminiKey()){ toast("먼저 AI 키를 넣어 주세요"); setGeminiKey(); return; }
@@ -1187,24 +1201,56 @@ async function oneMic(){
   catch(e){ toast(e&&e.name==="NotAllowedError"?"마이크가 '차단'됨. 설정에서 마이크를 허용해 주세요":"마이크를 '허용'해야 해요"); return; }
   const ac=ovAC; try{ if(ac.state!=="running") await ac.resume(); }catch(e){}
   const src=ac.createMediaStreamSource(stream), proc=ac.createScriptProcessor(4096,1,1);
-  const R={ac,stream,src,proc,bufs:[],len:0,rate:ac.sampleRate,floor:0,n:0,spoke:false,quiet:0,busy:false,lastLen:0,ctl:null,seq:0};
-  oneRec=R; aiRecording=false; R.live=liveOpen(R);
+  const R={ac,stream,src,proc,rate:ac.sampleRate,chunks:[],pos:0,noise:null,loudT:0,quiet:0,inSpeech:false,segStart:0,lastCut:0,lastSpeechAt:0,
+    spoke:false,queue:[],working:false,busy:false,lastPartialPos:0,ctl:null,seq:0,liveBase:0,t0:performance.now()};
+  oneRec=R; aiRecording=false; oneLiveRes=""; R.live=liveOpen(R);
   proc.onaudioprocess=e=>{
     if(oneRec!==R) return;
-    const d=new Float32Array(e.inputBuffer.getChannelData(0)); R.bufs.push(d); R.len+=d.length;
+    const d=new Float32Array(e.inputBuffer.getChannelData(0)); R.chunks.push({at:R.pos,d}); R.pos+=d.length;
     if(R.live) R.live.push(d,R.rate);
-    let s=0; for(let i=0;i<d.length;i++) s+=d[i]*d[i]; const rms=Math.sqrt(s/d.length), sec=R.len/R.rate;
-    if(sec<0.35){ R.floor+=rms; R.n++; }
-    else{ const f=R.n?R.floor/R.n:0.005, loud=Math.max(0.02,f*3), quiet=Math.max(0.012,f*1.8);
-      if(rms>loud){ if(!R.spoke&&!(R.live&&R.live.text)) showLive("…","🎤 듣는 중"); R.spoke=true; R.quiet=0; }
-      else if(R.spoke&&rms<quiet){ R.quiet+=d.length/R.rate; if(R.quiet>0.8){ oneStop("silence"); return; } }
-      else R.quiet=0; }
-    if(sec>30){ oneStop("max"); return; }
-    if(Math.floor(sec)!==R.lastStat){ R.lastStat=Math.floor(sec); if(!(R.live&&R.live.textAt)&&(!oneLiveText||oneLiveText==="말하세요"||oneLiveText==="…")) showLive(oneLiveText||"말하세요","🎤 듣는 중 · 실시간: "+(liveDead?"안 됨":(liveStatus||"연결 중"))); }
-    if(R.spoke&&!R.busy&&sec>=1.3&&(R.len-R.lastLen)/R.rate>=0.9&&!(R.live&&R.live.flowing())) onePartial(R);
+    const keepFrom=Math.min(R.inSpeech?R.segStart:R.pos, R.pos)-Math.round(R.rate*1.0);   // 지난 소리는 버려서 메모리 아낌
+    while(R.chunks.length&&R.chunks[0].at+R.chunks[0].d.length<keepFrom) R.chunks.shift();
+    let sum=0; for(let i=0;i<d.length;i++) sum+=d[i]*d[i]; const rms=Math.sqrt(sum/d.length), dur=d.length/R.rate, sec=R.pos/R.rate;
+    R.noise=(R.noise==null)?Math.max(rms,0.001):(rms<R.noise?Math.max(rms,0.0005):R.noise+(rms-R.noise)*0.004);
+    const loud=Math.max(0.02,R.noise*3), quiet=Math.max(0.012,R.noise*1.8);
+    if(sec>=0.25){
+      if(rms>loud){ R.loudT+=dur; R.quiet=0;
+        if(!R.inSpeech&&R.loudT>=0.2){ R.inSpeech=true; R.spoke=true; R.segStart=Math.max(R.lastCut,R.pos-Math.round(R.rate*(R.loudT+0.35))); R.lastPartialPos=R.pos;
+          R.liveBase=R.live?R.live.text.length:0; oneLiveText=""; showLive("…",oneStatus()); }
+        if(R.inSpeech) R.lastSpeechAt=sec; }
+      else if(R.inSpeech&&rms<quiet){ R.quiet+=dur; if(R.quiet>0.75) oneCut(R); }
+      else { if(!R.inSpeech) R.loudT=Math.max(0,R.loudT-dur/2); else R.quiet=0; }
+    }
+    const idle=sec-(R.lastSpeechAt||0);
+    if(!R.inSpeech&&((!R.spoke&&sec>8)||(R.spoke&&idle>6))){ oneStop("idle"); return; }
+    if(sec>180){ oneStop("max"); return; }
+    if(Math.floor(sec)!==R.lastStat){ R.lastStat=Math.floor(sec); if(!oneLiveText||oneLiveText==="말하세요"||oneLiveText==="…") showLive(oneLiveText||"말하세요",oneStatus()); }
+    if(R.inSpeech&&!R.busy&&(R.pos-R.segStart)/R.rate>=1.3&&(R.pos-R.lastPartialPos)/R.rate>=1.0&&!(R.live&&R.live.flowing())) onePartial(R);
   };
   src.connect(proc); proc.connect(ac.destination);
-  setAI(true); showLive("말하세요","🎤 듣는 중 · 말이 끝나면 자동으로 들어가요");
+  setAI(true); showLive("말하세요",oneStatus());
+}
+function oneStatus(){ const R=oneRec; const n=R?(R.queue.length+(R.working?1:0)):0;
+  return "🎤 계속 듣는 중 · 말 멈추면 바로 들어가요 · 끝나면 🎤"+(n?" · ⏳ "+n+"건 넣는 중":"")+(R&&R.live&&R.live.flowing()?" · 실시간":""); }
+function oneCut(R){
+  if(!R.inSpeech) return; const end=R.pos; const f32=recSlice(R,R.segStart,end);
+  R.inSpeech=false; R.lastCut=end; R.loudT=0; R.quiet=0; R.seq++; try{ R.ctl&&R.ctl.abort(); }catch(e){} R.busy=false;
+  if(f32.length/R.rate>=0.35){ R.queue.push({f32,rate:R.rate,text:oneLiveText}); oneWork(R); }
+  showLive(oneLiveText&&oneLiveText!=="…"?oneLiveText:"…",oneStatus());
+}
+async function oneWork(R){
+  if(R.working) return; R.working=true;
+  try{ while(R.queue.length){ const seg=R.queue.shift(); if(oneRec===R||R.stopping) showLive(oneLiveText||"…",oneStatus());
+      await sendOneVoice(segWav(seg.f32,seg.rate)); } }
+  finally{ R.working=false; if(oneRec!==R) oneFinish(R); else showLive(oneLiveText||"…",oneStatus()); }
+}
+function oneFinish(R){
+  if(R.queue.length||R.working) return;
+  if(oneRec){ oneLiveRes=""; return; }   // 그새 새로 듣기 시작했으면 화면 그대로
+  setAI(false); hideLive();
+  if(oneLiveRes) toast(oneLiveRes);
+  const d=sentDiff(S()); if(d&&!d.empty) showChangeSheet(true,oneLiveRes);
+  oneLiveRes="";
 }
 /* 말하는 속도에 맞춰 글자 보여주기: 구글 실시간 받아쓰기(Gemini Live)에 소리를 계속 흘려보냄.
    연결이 안 되면 아래 onePartial(1초마다 묻기)로 자동 대체. 표에 넣는 최종 결과는 따로 정확하게 다시 확인함 */
@@ -1229,7 +1275,7 @@ function liveOpen(R){
       if(d.setupComplete!==undefined){ ready=true; L.ok=true; L.okAt=performance.now(); liveStatus=cfg.name+" 연결됨, 글자 기다리는 중"; const q=L.q; L.q=[]; q.forEach(m=>ws.send(m)); return; }
       const sc=d.serverContent; let t=sc&&sc.inputTranscription&&sc.inputTranscription.text;
       if(!t&&cfg.tr&&sc&&sc.modelTurn) t=(sc.modelTurn.parts||[]).map(p=>p.text||"").join("");
-      if(t){ L.text+=t; L.textAt=performance.now(); liveStatus=cfg.name; if(oneRec===R) showLive(L.text.trim(),"🎤 듣는 중 · 실시간 ("+cfg.name+")"); } };
+      if(t){ L.text+=t; L.textAt=performance.now(); liveStatus=cfg.name; if(oneRec===R&&R.inSpeech){ const cur=L.text.slice(R.liveBase||0).trim(); if(cur) showLive(cur,oneStatus()); } } };
     ws.onclose=ev=>{ L.ok=false; if(L.closed) return;
       liveLastErr=(ev.reason||("code "+ev.code)); liveStatus=cfg.name+" 끊김: "+liveLastErr;
       if(!ready){ liveIdx++; if(L.tries++<LIVE_SETUPS.length) connect(); } };
@@ -1249,33 +1295,29 @@ function liveOpen(R){
 let partialPauseUntil=0;
 async function onePartial(R){
   if(Date.now()<partialPauseUntil) return;
-  R.busy=true; R.lastLen=R.len; const my=++R.seq; const ctl=new AbortController(); R.ctl=ctl;
+  R.busy=true; R.lastPartialPos=R.pos; const my=R.seq; const ctl=new AbortController(); R.ctl=ctl;
   try{
-    const b64=await blobB64(recWav(R));
-    const sec=R.len/R.rate;
-    const body={contents:[{parts:[{text:'이 오디오는 식당 직원이 식자재를 발주하는 한국어 말이다(말하는 중이라 끝이 잘려 있을 수 있다). 들린 말만 그대로 받아써서 한 줄로 출력하라. 수량 숫자는 아라비아 숫자로 써라(두 개→2개, 세 팩→3팩, 삼백그램→300g). 품목 이름은 이 목록의 표기를 참고하되 목록을 출력하지는 마라: '+allItems().map(i=>i.name).join(", ")+'\n설명·따옴표 금지. 말소리가 없으면 아무것도 출력하지 마라.'},{inline_data:{mime_type:"audio/wav",data:b64}}]}],generationConfig:{temperature:0}};
-    const key=geminiKey();
-    const one=async x=>{ const b=JSON.parse(JSON.stringify(body)); Object.assign(b.generationConfig,x.gc);
-      const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+x.model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(b),signal:ctl.signal});
-      if(!r.ok) throw new Error("HTTP "+r.status); const j=await r.json();
-      const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("").trim();
-      if(!t) throw new Error("empty"); return t; };
-    // 1초 간격 글자는 한 모델만 써서 무료 사용량을 아낌 (최종으로 표에 넣을 때 쓸 몫을 남김). 바쁘다고 하면 1분 쉼
-    let txt=""; try{ txt=await one(ONE_RACE[1]); }catch(e){ if(/HTTP (429|5\d\d)/.test(String(e&&e.message))) partialPauseUntil=Date.now()+60000; }
-    if(txt&&R.live&&R.live.text&&txt.length<R.live.text.trim().length) txt="";
-    if(txt&&txt.length<=sec*14+6&&oneRec===R&&my===R.seq) showLive(txt,"🎤 듣는 중 · 1초 간격 (실시간: "+(liveDead?"안 됨 "+liveLastErr.slice(0,30):(liveStatus||"없음"))+")");
+    const f32=recSlice(R,R.segStart,R.pos), sec=f32.length/R.rate;
+    const b64=await blobB64(segWav(f32,R.rate));
+    const body={contents:[{parts:[{text:'이 오디오는 식당 직원이 식자재를 발주하는 한국어 말이다(말하는 중이라 끝이 잘려 있을 수 있다). 들린 말만 그대로 받아써서 한 줄로 출력하라. 수량 숫자는 아라비아 숫자로 써라(두 개→2개, 세 팩→3팩, 삼백그램→300g). 품목 이름은 이 목록의 표기를 참고하되 목록을 출력하지는 마라: '+allItems().map(i=>i.name).join(", ")+'\n설명·따옴표 금지. 말소리가 없으면 아무것도 출력하지 마라.'},{inline_data:{mime_type:"audio/wav",data:b64}}]}],generationConfig:{temperature:0,thinkingConfig:{thinkingLevel:"minimal"}}};
+    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+ONE_RACE[0].model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":geminiKey()},body:JSON.stringify(body),signal:ctl.signal});
+    if(!r.ok){ if(r.status===429||r.status>=500) partialPauseUntil=Date.now()+60000; return; }
+    const j=await r.json(); let txt=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("").trim();
+    if(txt&&txt.length<=sec*14+6&&oneRec===R&&R.inSpeech&&my===R.seq&&!(R.live&&R.live.flowing())) showLive(txt,oneStatus());
   }catch(e){}
   finally{ if(R.ctl===ctl) R.busy=false; }
 }
 async function oneStop(reason){
-  const R=oneRec; if(!R) return; oneRec=null;
+  const R=oneRec; if(!R) return; oneRec=null; R.stopping=true;
+  if(reason!=="cancel"&&R.inSpeech) oneCut(R);
   try{ R.proc.onaudioprocess=null; R.src.disconnect(); R.proc.disconnect(); }catch(e){}
   try{ R.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
   try{ R.ctl&&R.ctl.abort(); }catch(e){}
   try{ R.live&&R.live.close(); }catch(e){}
-  if(!R.spoke&&R.len/R.rate<1.2){ setAI(false); hideLive(); if(reason==="tap") toast("말소리가 안 들렸어요"); return; }
-  setAI(false,"⏳ 넣는 중"); showLive(oneLiveText&&oneLiveText!=="말하세요"&&oneLiveText!=="…"?oneLiveText:"…","⏳ 표에 넣는 중");
-  try{ await sendOneVoice(recWav(R)); } finally { setAI(false); hideLive(); }
+  if(reason==="cancel"){ R.queue=[]; if(!R.working){ setAI(false); hideLive(); } return; }
+  if(!R.spoke){ setAI(false); hideLive(); toast("말소리가 안 들렸어요. 다시 눌러 말해 주세요"); return; }
+  setAI(false, R.queue.length||R.working?"⏳ 넣는 중":undefined);
+  if(R.queue.length||R.working){ showLive(oneLiveText||"…","⏳ 마저 넣는 중"); oneWork(R); } else oneFinish(R);
 }
 
 /* 빠르게: 가벼운 모델 두 개에 동시에 묻고 먼저 온 답을 씀 (구글이 바쁠 때 한쪽이 느려도 괜찮게) */
@@ -1299,15 +1341,23 @@ async function geminiOne(key, model, body, extra, signal){
 async function geminiJSON(body){
   const key=geminiKey(); if(!key){ setGeminiKey(); return null; }
   for(let round=0; round<2; round++){
-    const t0=performance.now(); const ctl=new AbortController();
+    const t0=performance.now(); const ctl=new AbortController(); let timedOut=false; const tmo=setTimeout(()=>{ timedOut=true; ctl.abort(); },12000);
     try{
-      const res=await Promise.any(ONE_RACE.map(x=>geminiOne(key,x.model,body,x.gc,ctl.signal)));
-      ctl.abort(); window.lastAIms=Math.round(performance.now()-t0); return res;
+      const first=geminiOne(key,ONE_RACE[0].model,body,ONE_RACE[0].gc,ctl.signal);
+      const second=new Promise((ok,no)=>{ let go=false; const start=()=>{ if(go) return; go=true; geminiOne(key,ONE_RACE[1].model,body,ONE_RACE[1].gc,ctl.signal).then(ok,no); };
+        const tm=setTimeout(start,1500); first.catch(()=>{ clearTimeout(tm); start(); }); first.then(()=>clearTimeout(tm),()=>{}); });
+      const res=await Promise.any([first,second]);
+      clearTimeout(tmo); ctl.abort(); window.lastAIms=Math.round(performance.now()-t0); return res;
     }catch(agg){
+      clearTimeout(tmo);
+      if(timedOut){ toast("인터넷이 느려서 못 넣었어요. 다시 눌러 말해 주세요"); return null; }
       const errs=(agg&&agg.errors)||[agg]; const msgs=errs.map(e=>(e&&e.message)||"").join(" / ");
       if(errs.some(e=>e&&(e.status===401||e.status===403||(e.status===400&&/API key|API_KEY|expired|invalid api/i.test(e.message||""))))){ toast("AI 키가 안 맞아요 — 🔑에서 키를 다시 넣어 주세요"); setGeminiKey(); return null; }
       if(round===0&&errs.some(e=>!e||!e.status||e.status>=500||e.status===429)){ setAI(false,"⏳ 다시 시도 중"); await sleep(600); continue; }
-      toast("AI 오류: "+msgs.slice(0,120)); return null;
+      if(errs.some(e=>e&&e.name==="TypeError")) toast("인터넷 연결을 확인해 주세요");
+      else if(errs.some(e=>e&&e.status===429)) toast("구글 무료 사용량이 잠깐 찼어요. 1분 뒤 다시 눌러 주세요");
+      else toast("AI 오류: "+msgs.slice(0,120));
+      return null;
     }
   }
   toast("AI가 바빠요. 잠시 후 다시 눌러 주세요"); return null;
@@ -1320,14 +1370,16 @@ async function sendOneVoice(blob){
   const prompt='다음 오디오는 식당 직원이 거래처 "돌쇠"에 식자재 발주를 하면서 하는 한국어 말이다.\n'
    +'품목은 반드시 [품목목록]의 이름으로 정하라. 직원은 이름을 줄이거나 일부만 말한다. 발음이 비슷하거나 일부만 말해도 목록에서 그 말이 가리키는 품목 하나를 찾아 정확한 표기로 바꿔라.\n'
    +'  예: 땡초어묵→땡초맛어묵, 큐브망고→냉동큐브망고, 큐브치즈→냉동큐브치즈, 쭈꾸미→냉동쭈꾸미, 꽃게→절단꽃게, 락스→락스말통, 간장·진간장→몽고진간장말통, 식초→환만식초말통, 미림→미림말통, 샐러드→샐러드야채5종, 올리브유→엑스트라버진오일, 장갑 에스→라텍스장갑S, 쓰봉→검정쓰봉50L(투명이면 투명쓰봉50L).\n'
-   +'  같은 말이 여러 품목에 해당하면(예: 그냥 "어묵", "장갑", "삼겹살") 추측하지 말고 그 말을 unknown에 넣어라.\n'
+   +'  더 예: 방토→방울토마토, 완토→완숙토마토, 엑버진→엑스트라버진오일, 다진마늘→간마늘, 위생장갑→비닐장갑, 큰 행주→32x74행주, 작은 행주→27x43행주, 삼미리(3미리) 삼겹살→3mm삼겹살, 일센치 삼겹살→1cm삼겹살, 쓰레기봉투→검정쓰봉50L, 고춧가루→고운고추가루, 생와사비→나마와사비.\n'
+   +'  같은 말이 여러 품목에 해당하면(예: 그냥 "어묵", "장갑", "삼겹살", "수세미", "후추", "마늘", "명란", "토마토", "행주") 추측하지 말고 그 말을 unknown에 넣어라.\n'
    +'[현재발주]는 지금까지 적힌 수량이다. 이번 말에 담긴 변경만 뽑아 아래 형식의 JSON 하나만 출력하라(설명 금지).\n'
-   +'{"heard":"들은 말 그대로 받아쓰기","changes":[{"item":"품목목록의 정확한 이름","qty":"바뀐 뒤 최종 수량"}],"undo":false,"clear":false,"unknown":["목록에서 못 찾은 말"]}\n'
+   +'{"heard":"들은 말 그대로 받아쓰기","changes":[{"item":"품목목록의 정확한 이름","op":"set|add|sub|remove","qty":"수량"}],"undo":false,"clear":false,"unknown":["목록에서 못 찾은 말"]}\n'
    +'규칙:\n'
-   +'- qty는 바뀐 뒤의 최종 수량이다. 새로 말한 품목은 말한 수량. 수량을 말하지 않았으면 "1".\n'
-   +'- "더", "추가로" → 현재 수량에 더한 값(현재 1단 + "하나 더" → "2단"). "줄여", "하나 빼" → 뺀 값. 0 이하가 되면 "".\n'
-   +'- 품목 빼/취소/없던 걸로/안 시켜/지워 → qty "".\n'
-   +'- 수량은 숫자+단위(한 박스→1박스, 두 단→2단, 삼백그램→300g, 반 박스→0.5박스, 한 개·하나→1, 세 팩→3팩).\n'
+   +'- op "set": 그 수량으로 정함. 새로 말한 품목, 그리고 "~로 바꿔/~으로 해/~로 변경/~로 수정"(예: "굴소스 세 개로 바꿔" → set 3, 더하는 게 아님). 수량을 말하지 않았으면 qty "1".\n'
+   +'- op "add": "더", "추가로" 처럼 지금 수량에 더할 때. qty는 더할 양만(예: "대파 하나 더" → qty "1").\n'
+   +'- op "sub": "하나 빼", "하나 줄여" 처럼 지금 수량에서 뺄 때. qty는 뺄 양만.\n'
+   +'- op "remove": 품목을 빼/취소/없던 걸로/안 시켜/지워. qty "".\n'
+   +'- 수량은 숫자+단위(한 박스→1박스, 두 단→2단, 삼백그램→300g, 반 박스·반빡·반박→0.5박스, 한 박스 반→1.5박스, 한 빡→1박스, 한 개·하나→1, 세 팩→3팩, 두 키로→2kg).\n'
    +'- "방금 거 취소", "아까 그거 취소", "되돌려" → undo:true, changes는 [].\n'
    +'- "전부 취소", "처음부터", "다 지워" → clear:true, changes는 [].\n'
    +'- 알아들을 수 없으면 changes는 [], heard에 들린 대로.\n\n'
@@ -1335,6 +1387,29 @@ async function sendOneVoice(blob){
   const res=await geminiJSON({contents:[{parts:[{text:prompt},{inline_data:{mime_type:blob.type||"audio/wav",data:b64}}]}],generationConfig:{temperature:0,response_mime_type:"application/json"}});
   if(res) applyOneVoice(res);
 }
+/* 수량 더하기·빼기 (같은 단위면 숫자끼리, 다르면 이어 붙임). 0 이하면 "" */
+function qtySplit(q){ const m=String(q).match(/^(\d+(?:\.\d+)?)(.*)$/); return m?{n:+m[1],u:m[2]}:null; }
+function qtyFmt(n){ return String(Math.round(n*100)/100); }
+function qtyAdd(cur,delta,sign){
+  const a=qtySplit(cur), b=qtySplit(delta);
+  if(a&&b&&(a.u===b.u||!b.u||!a.u)){ const n=a.n+sign*b.n; return n<=0?"":qtyFmt(n)+(a.u||b.u); }
+  return sign>0?cur+"+"+delta:cur;
+}
+/* 현장에서 부르는 별명 → 판에 있는 이름 (그 가게 판에 있을 때만 씀) */
+const ITEM_ALIAS={"방토":"방울토마토","완토":"완숙토마토","토마토완숙":"완숙토마토","주꾸미":"냉동쭈꾸미","쭈꾸미":"냉동쭈꾸미","올리브유":"엑스트라버진오일","올리브오일":"엑스트라버진오일","엑버진":"엑스트라버진오일","엑스트라":"엑스트라버진오일",
+ "다진마늘":"간마늘","깐마늘":"통마늘","위생장갑":"비닐장갑","니트릴장갑":"라텍스장갑M","쓰레기봉투":"검정쓰봉50L","검정봉투":"검정쓰봉50L","검은봉투":"검정쓰봉50L","투명봉투":"투명쓰봉50L","쓰봉":"검정쓰봉50L",
+ "큰행주":"32x74행주","작은행주":"27x43행주","고춧가루":"고운고추가루","고추가루":"고운고추가루","깨":"볶음참깨","참깨":"볶음참깨","간장":"몽고진간장말통","진간장":"몽고진간장말통","몽고간장":"몽고진간장말통",
+ "식초":"환만식초말통","미림":"미림말통","락스":"락스말통","세제":"스파크세제","주방세제":"스파크세제","랩":"가정용유니랩","유니랩":"가정용유니랩","와사비":"나마와사비","생와사비":"나마와사비","김":"사조김",
+ "다시":"혼다시","혼다시다":"혼다시","치킨파우더":"치킨스톡","알배기":"알배추","알배기배추":"알배추","페투치니":"페투치네","라면":"신라면","망고":"냉동큐브망고","큐브망고":"냉동큐브망고","치즈":"냉동큐브치즈","큐브치즈":"냉동큐브치즈",
+ "베이컨":"베이컨파지","유부":"유부주머니","샤브":"샤브용소고기","샤브고기":"샤브용소고기","날개":"닭날개","가슴살":"닭가슴살","장어":"양념장어","꼬치":"15cm꼬치","꼬치15":"15cm꼬치","은행":"누드은행","미박":"미박전지",
+ "유자":"유자원액","유자청":"유자원액","떡":"한입떡","오크라":"냉동오크라","휘핑":"휘핑크림","멸치":"멸치육수","맥심":"맥심골드","스펀지":"스펀지수세미","부탄":"부탄가스","토치":"코베아토치","점화기":"스파크점화기",
+ "빨대":"검정자바라빨대","생강":"통생강","청양":"청양고추","팽이":"팽이버섯","파슬리":"건파슬리","월계수":"월계수잎","계피":"계피가루","시나몬":"계피가루","타르타르소스":"타르타르","발사믹":"발사믹식초",
+ "파마산치즈":"파마산","트러플":"트러플오일","리오퐁":"리오퐁말통","아게다시":"아게다시도후","유산":"유산지","종이호일":"유산지","새우15미":"15미새우","탈각":"탈각새우","꽃게":"절단꽃게","베이비오징어":"베이비이까",
+ "편채":"오징어편채","오징어채":"오징어편채","선동":"선동오징어","늑간":"늑간살","살치":"살치살","애호":"애호박","아스파라":"아스파라거스","꽈리":"꽈리고추","샐러드":"샐러드야채5종","샐러드야채":"샐러드야채5종",
+ "삼미리삼겹살":"3mm삼겹살","3미리삼겹살":"3mm삼겹살","삼밀리삼겹살":"3mm삼겹살","3밀리삼겹살":"3mm삼겹살","삼미리":"3mm삼겹살","일센치삼겹살":"1cm삼겹살","1센치삼겹살":"1cm삼겹살","일센치":"1cm삼겹살","1센치":"1cm삼겹살",
+ "땡초어묵":"땡초맛어묵","오징어어묵":"오징어맛어묵","사각":"사각오뎅","사각어묵":"사각오뎅","김치":"김치10kg","설탕":"설탕3kg","소금":"꽃소금3kg","물엿":"물엿","화유":"화유","카누":"카누","녹차":"녹차"};
+function aliasItem(name){ const k=normMatch(name||""); if(!k) return null; const items=allItems();
+  for(const a in ITEM_ALIAS){ if(normMatch(a)===k){ const t=items.find(i=>i.name===ITEM_ALIAS[a]); if(t) return t; } } return null; }
 function partialMatches(name){
   const k=normMatch(name||""); if(k.length<2) return [];
   const items=allItems(); const sub=(a,b)=>{ let j=0; for(const ch of b){ if(ch===a[j]) j++; if(j===a.length) return true; } return false; };
@@ -1343,9 +1418,9 @@ function partialMatches(name){
 }
 function findItemByName(name){
   const items=allItems(); const k=normMatch(name||""); if(!k) return null;
-  let hit=items.find(i=>i.name===name)||items.find(i=>normMatch(i.name)===k);
+  let hit=items.find(i=>i.name===name)||items.find(i=>normMatch(i.name)===k)||aliasItem(name);
   if(!hit){ const c=partialMatches(name); if(c.length===1) hit=c[0]; else if(c.length>1) return null; }
-  if(!hit){ let best=null; items.forEach(i=>{ const d=lev(k,normMatch(i.name)); if(!best||d<best.d) best={i,d}; }); if(best&&best.d<=Math.max(1,Math.ceil(normMatch(best.i.name).length*0.3))) hit=best.i; }
+  if(!hit&&k.length>=2){ let best=null; items.forEach(i=>{ const d=lev(k,normMatch(i.name)); if(!best||d<best.d) best={i,d}; }); if(best&&best.d<=Math.max(1,Math.ceil(normMatch(best.i.name).length*0.3))) hit=best.i; }
   return hit;
 }
 function applyOneVoice(res){
@@ -1355,16 +1430,23 @@ function applyOneVoice(res){
   else if(res.undo){ const u=oneUndo.pop(); if(!u){ toast((heard?'🎤 "'+heard+'"\n':'')+"되돌릴 게 없어요"); return; } st.draft=JSON.parse(u); done.push("↩ 방금 바꾼 것 되돌림"); }
   else {
     (Array.isArray(res.changes)?res.changes:[]).forEach(c=>{ const it=findItemByName(String(c.item||"")); if(!it){ if(c.item) miss.push(String(c.item)); return; }
+      let op=String(c.op||"").toLowerCase();
+      if(op==="add"&&/(바꿔|바꾸|변경|수정|(으)?로\s*(해|하자|가자|할게|줘))/.test(heard)&&!/(더|추가로|추가해)/.test(heard)) op="set";   /* "세 개로 바꿔"는 더하기가 아님 */
       const q=String(c.qty==null?"":c.qty).trim(); const had=st.draft[it.id];
-      if(!q){ if(had){ delete st.draft[it.id]; done.push(it.name+" ✕"); } else done.push(it.name+"(원래 없음)"); }
-      else { const nq=normalizeQty(q)||q; st.draft[it.id]=nq; done.push(it.name+" "+nq); } });
+      if(op==="remove"||(!op&&!q)){ if(had){ delete st.draft[it.id]; done.push(it.name+" ✕"); } else done.push(it.name+"(원래 없음)"); return; }
+      const nq=normalizeQty(q||"1")||q||"1";
+      if(op==="add"&&had){ st.draft[it.id]=qtyAdd(had,nq,1); done.push(it.name+" "+st.draft[it.id]); return; }
+      if(op==="sub"){ if(!had){ done.push(it.name+"(원래 없음)"); return; } const r=qtyAdd(had,nq,-1); if(!r){ delete st.draft[it.id]; done.push(it.name+" ✕"); } else { st.draft[it.id]=r; done.push(it.name+" "+r); } return; }
+      st.draft[it.id]=nq; done.push(it.name+" "+nq); });
     if(JSON.stringify(st.draft)!==before) oneUndo.push(before);
   }
   if(oneUndo.length>30) oneUndo.shift();
   saveDB(); renderOne(); if(viewMode==="form") renderForm();
-  const amb=[], none=[]; miss.forEach(w=>{ const c=partialMatches(w); if(c.length>1) amb.push(w+"? ("+c.slice(0,4).map(i=>i.name).join("/")+(c.length>4?"…":"")+")"); else none.push(w); });
+  const amb=[], none=[], again=[]; miss.forEach(w=>{ const hit=findItemByName(w); if(hit){ if(!done.some(x=>x.startsWith(hit.name))) again.push(hit.name); return; }
+    const c=partialMatches(w); if(c.length>1) amb.push(w+"? ("+c.slice(0,4).map(i=>i.name).join("/")+(c.length>4?"…":"")+")"); else none.push(w); });
   const msg=(heard?'🎤 "'+heard+'"\n':'')+(done.length?"→ "+done.join(" · "):"→ 바뀐 것 없음")+(window.lastAIms?"  ("+(window.lastAIms/1000).toFixed(1)+"초)":"")
-    +(amb.length?"\n❓ 어느 거예요: "+amb.join(", "):"")+(none.length?"\n⚠ "+S().name+" 판에 없음: "+none.join(", "):"");
+    +(again.length?"\n❓ 다시 말해 주세요: "+again.join(", "):"")+(amb.length?"\n❓ 어느 거예요: "+amb.join(", "):"")+(none.length?"\n⚠ "+S().name+" 판에 없음: "+none.join(", "):"");
+  if(oneRec||document.querySelector('#ovLive')){ oneLiveRes=msg.replace(/^🎤 "[^"]*"\n/,""); showLive(oneLiveText||"…",oneLiveSub||oneStatus()); return; }
   const d=sentDiff(st); if(d&&!d.empty&&done.length) showChangeSheet(true,msg); else toast(msg);
 }
 /* 카톡으로 보낸 뒤 바뀐 것 */
@@ -1401,8 +1483,9 @@ async function copyText(t){
 }
 async function oneShare(){
   const st=S(); if(!Object.keys(st.draft).length){ toast("아직 체크한 품목이 없어요"); return; }
-  st.sent={at:Date.now(),date:oneDate(),draft:JSON.parse(JSON.stringify(st.draft))}; saveDB();
-  await saveImage(); renderOne();
+  const snap=JSON.parse(JSON.stringify(st.draft)), date=oneDate();
+  window._afterShare=()=>{ st.sent={at:Date.now(),date,draft:snap}; saveDB(); renderOne(); };
+  await saveImage();
 }
 
 /* 찾기 */
@@ -1954,7 +2037,7 @@ showInAppBanner();
 function fillFromLink(){
   const h=location.hash.replace(/^#/,""); if(!h||!fillOrderText(h)) return;
 }
-function fillOrderText(h){
+function fillOrderText(h){ /* (링크) */
   let parts; try{ parts=h.split("&").map(x=>{const i=x.indexOf("="); const dec=t=>decodeURIComponent(t.replace(/\+/g," ")).trim(); return i<0?[dec(x),""]:[dec(x.slice(0,i)),dec(x.slice(i+1))];}); }catch(e){ return; }
   if(!parts.length||parts[0][0]!=="돌쇠") return false;
   if(location.hash) try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
@@ -1976,6 +2059,9 @@ function fillOrderText(h){
 }
 fillFromLink();
 window.addEventListener("hashchange",fillFromLink);
+/* 발주하다 요리하러 갔다 와도 이어서: 6시간 안에 돌쇠 한눈 보기를 보던 중이었으면 바로 그 화면으로 */
+(function(){ try{ if(location.hash) return; const l=DB.lastOne; if(!l||Date.now()-l.at>6*3600*1000) return;
+  const vi=DB.vendors.findIndex(v=>v.id==="dolsoe"); if(vi>=0&&$('#home')&&!$('#home').classList.contains('hide')) openVendor(vi); }catch(e){} })();
 </script>
 </body>
 </html>
