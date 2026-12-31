@@ -87,6 +87,23 @@
   .oe-row button{flex:1; min-height:52px; font-size:18px; font-weight:900; border-radius:12px; border:1px solid #c7ccd4; background:#fff; color:#111; font-family:inherit;}
   .oe-row .ok{background:#1fa85a; color:#fff; border:0;}
   .oe-row .del{color:#e04747; border-color:#e04747;}
+  /* 한눈 보기: 목록 고치기 (새 품목·이름·삭제) */
+  .oe-mng{margin-top:14px; padding-top:8px; border-top:1px dashed #c7ccd4; color:#667; font-size:12px; font-weight:800;}
+  .oe-row.mng{margin-top:6px;} .oe-row.mng button{font-size:15px; min-height:48px; background:#f3f4f6;}
+  .oe-row.mng .del{background:#fff;}
+  .oe-where{color:#334; font-size:14px; font-weight:700; margin:-4px 0 8px;}
+  .of-chips{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; align-items:center;}
+  .of-chips small{width:100%; color:#667; font-size:12px; font-weight:800;}
+  .of-chips button{min-height:44px; padding:0 14px; border-radius:22px; border:1px solid #2f6fe0; background:#eef4ff; color:#1d4fb8; font-size:16px; font-weight:800; font-family:inherit;}
+  .of-cats{display:flex; gap:6px; margin-top:10px;}
+  .of-cats button{flex:1; min-height:52px; border-radius:12px; border:2px solid #c7ccd4; font-size:16px; font-weight:900; font-family:inherit; color:#111; padding:0 4px;}
+  .of-cats .c-k{background:#e5eefb;} .of-cats .c-gj{background:#fff;} .of-cats .c-veg{background:#e3f4e1;}
+  .of-cats button.sel{border:3px solid #2f6fe0;}
+  .oe-hint{color:#667; font-size:12px; font-weight:700; margin-top:8px;}
+  .oe-note{color:#1a7f45; font-size:14px; font-weight:800; margin:-4px 0 8px;}
+  .oe-warn{color:#e04747; font-size:14px; font-weight:800; margin-top:6px;}
+  .oe-warn:empty{display:none;}
+  .ov-empty{margin:auto; min-height:64px; padding:0 28px; font-size:20px; font-weight:900; border-radius:14px; border:2px dashed #2f6fe0; background:#eef4ff; color:#1d4fb8; font-family:inherit;}
   .ov-note{font-style:normal; font-size:.62em; color:#8a6d00; margin-left:4px; font-weight:700;}
   .ov-ctl{display:flex; flex-direction:column; gap:6px; flex:1; justify-content:flex-end; min-height:0; padding-top:6px;}
   .ov-bar{display:flex; gap:6px; padding:6px 4px 0; flex:none; height:64px;}
@@ -666,7 +683,8 @@ let catFilter="all";
 const DOLSOE_KEEP=["오징어편채","베이비이까","냉동쭈꾸미","절단꽃게","알새우","15미새우","탈각새우","베이컨파지"];
 const DOLSOE_VEG=["샐러드야채5종","양배추","알배추","대파","쪽파","당근","양파","통마늘","간마늘","통생강","홍고추","청양고추","꽈리고추","파리고추","애호박","가지","오이","쑥갓","깻잎","숙주","무순","어린잎","브로콜리","아스파라거스","양송이","팽이버섯","칼밥","누드은행","레몬","라임","파인애플","완숙토마토","방울토마토"];
 function itemCat(name){ if(DOLSOE_KEEP.includes(name)) return null; return DOLSOE_VEG.includes(name)?"veg":"gj"; }
-function catShown(it){ return catFilter==="all"||editMode||V().id!=="dolsoe"||itemCat(it.name)===catFilter; }
+function itemCatOf(it){ if(it&&it.cat) return it.cat==="k"?null:it.cat; return itemCat(it?it.name:""); }   // 한눈 보기에서 색(분류)을 골라 둔 품목은 그걸 씀
+function catShown(it){ return catFilter==="all"||editMode||V().id!=="dolsoe"||itemCatOf(it)===catFilter; }
 function setCat(k){ catFilter=k; renderToolbar(); renderForm(); window.scrollTo(0,0); }
 function toggleEdit(){editMode=!editMode; $('#editBtn').textContent=editMode?"✓ 완료":"✎ 편집"; $('#editBtn').classList.toggle('acc',editMode); renderToolbar(); renderForm();}
 function clearDraft(){if(!confirm("입력한 수량 전부 지울까?"))return; S().draft={}; delete S().sent; oneUndo=[]; saveDB(); renderForm(); if(oneOpen()) renderOne(); toast("수량 초기화");}
@@ -721,7 +739,7 @@ function liveGroup(g,ci){
     inp.oninput=e=>{const v=e.target.value.trim(); if(v)S().draft[it.id]=v; else delete S().draft[it.id]; S().draftDay=todayStr(); saveDB();};
     qt.appendChild(inp); tr.appendChild(qt);
     if(editMode){const dl=document.createElement('td'); dl.className="dl"; dl.textContent="✕";
-      dl.onclick=()=>{for(const col of S().template)for(const gg of col){const i=gg.items.indexOf(it); if(i>-1){gg.items.splice(i,1); saveDB(); renderForm(); return;}}};
+      dl.onclick=()=>{for(const col of S().template)for(const gg of col){const i=gg.items.indexOf(it); if(i>-1){gg.items.splice(i,1); ovGone([S()],it.id,it.name); delete S().draft[it.id]; saveDB(); renderForm(); return;}}};
       tr.appendChild(dl);}
     tb.appendChild(tr);
   });
@@ -1125,9 +1143,13 @@ function applyAIMap(map){
 let oneUndo=[];
 const INTERNET_SUPPLY_FROM="고체연료";   // 인터넷 기본목록에서 이 품목부터는 소모품(회색)
 function ovIsText(){ const v=V(); return !!(v&&v.kind==="text"); }
+function tplFind(tp,id){ for(let ci=0;ci<tp.length;ci++) for(const g of tp[ci]){ const i=g.items.findIndex(x=>x.id===id); if(i>=0) return {ci,g,i,it:g.items[i]}; } return null; }
+function ovGone(metas,id,name){ metas.forEach(m=>{ if(m&&m.sent&&m.sent.draft&&m.sent.draft[id]&&name){ if(!m.sent.gone) m.sent.gone={}; m.sent.gone[id]=name; } }); }   // 카톡 보낸 뒤 지운 품목도 '취소'로 나오게
 function ovA(){
   const v=V();
-  if(v&&v.kind==="text") return {
+  if(v&&v.kind==="text"){
+  const tcat=it=>{ if(it.cat) return it.cat==="sup"?"sup":""; if(v.id!=="internet") return ""; const i=INTERNET_ITEMS.indexOf(it.name), j=INTERNET_ITEMS.indexOf(INTERNET_SUPPLY_FROM); return (i>=0&&j>=0&&i>=j)?"sup":""; };
+  return {
     kind:"text", name:v.name, key:v.id+":"+v.activeStore, hasDate:false, defQty:"✓",
     storeName:()=>v.storeNames[v.activeStore], stores:()=>v.storeNames, active:()=>v.activeStore,
     setStore:i=>tvSwitchStore(+i),
@@ -1139,14 +1161,23 @@ function ovA(){
     restore:o=>{ v.checked={}; v.qty={}; Object.keys(o||{}).forEach(id=>{ v.checked[id]=true; if(o[id]&&o[id]!=="✓") v.qty[id]=o[id]; }); },
     clearAll:()=>{ v.checked={}; v.qty={}; },
     meta:()=>{ if(!v.ovMeta)v.ovMeta={}; const k=v.storeNames[v.activeStore]; return v.ovMeta[k]=v.ovMeta[k]||{}; },
-    cat:it=>{ if(v.id!=="internet") return ""; const i=INTERNET_ITEMS.indexOf(it.name), j=INTERNET_ITEMS.indexOf(INTERNET_SUPPLY_FROM); return (i>=0&&j>=0&&i>=j)?"sup":""; },
+    cat:tcat,
     note:it=>{ const p=v.pars&&v.pars[v.storeNames[v.activeStore]]; return (p&&p[it.id])||""; },
     groups:()=>{ const favs=(v.favs&&v.favs[v.storeNames[v.activeStore]])||[]; const byId={}; v.items.forEach(it=>byId[it.id]=it);
       const top=favs.map(id=>byId[id]).filter(Boolean); if(!top.length) return [v.items];
       const rest=v.items.filter(it=>!favs.includes(it.id)); return rest.length?[top,rest]:[top]; },
     after:()=>{ if(!$('#textsheet').classList.contains('hide')) renderTvBody(); },
-    paper:()=>{ hideOne(); renderTvBody(); window.scrollTo(0,0); }
-  };
+    paper:()=>{ hideOne(); renderTvBody(); window.scrollTo(0,0); },
+    /* 목록 고치기: 모노마트·인터넷은 가게 공통 목록 하나 (가게별 체크·자주 품목·기준 수량은 그대로) */
+    catChoices:null, nameCat:()=>null, catOf:()=>"",
+    scope:fm=>fm==="add"?v.name+" 모든 가게 목록에 같이 생겨요":v.name+" 모든 가게에서 같이 바뀌어요",
+    delWhere:v.name+" 목록에서", delNote:"모든 가게 목록에서 같이 없어져요.",
+    addAfter:(aid,name)=>{ const ni={id:uid(),name}, i=v.items.findIndex(x=>x.id===aid); if(i>=0) v.items.splice(i+1,0,ni); else v.items.push(ni);
+      const f=v.favs&&v.favs[v.storeNames[v.activeStore]], j=f?f.indexOf(aid):-1; if(j>=0) f.splice(j+1,0,ni.id);   // 인터넷: 이 가게 자주 품목 칸에서 눌렀으면 그 칸에
+      return ni; },
+    rename:(id,name)=>{ const it=v.items.find(x=>x.id===id); if(!it) return; if(!it.cat&&tcat(it)==="sup") it.cat="sup"; it.name=name; },
+    remove:id=>{ const it=v.items.find(x=>x.id===id); if(it) ovGone(Object.values(v.ovMeta||{}),id,it.name); tvRemoveItem(v,id); }
+  }; }
   return {
     kind:"dolsoe", name:v.name, key:S(), hasDate:true, defQty:"1",
     storeName:()=>S().name, stores:()=>v.stores.map(x=>x.name), active:()=>v.active,
@@ -1157,11 +1188,23 @@ function ovA(){
     snap:()=>JSON.parse(JSON.stringify(S().draft)), restore:o=>{ S().draft=JSON.parse(JSON.stringify(o||{})); },
     clearAll:()=>{ S().draft={}; },
     meta:()=>S(),
-    cat:it=>{ const c=itemCat(it.name); return c==='veg'?'veg':(c?'':'k'); },
+    cat:it=>{ const c=itemCatOf(it); return c==='veg'?'veg':(c?'':'k'); },
     note:()=> "",
     cols:()=>S().template.map(c=>c.filter(g=>g.items.length).map(g=>g.items)).filter(c=>c.length),
     after:()=>{ if(viewMode==="form") renderForm(); },
-    paper:()=>{ hideOne(); showVoiceFabs(true); renderToolbar(); renderForm(); }
+    paper:()=>{ hideOne(); showVoiceFabs(true); renderToolbar(); renderForm(); },
+    /* 목록 고치기: 돌쇠는 가게마다 판이 따로 → 지금 가게 판만 바뀜 */
+    catChoices:[["k","수산"],["gj","공산품·잡"],["veg","야채"]],
+    nameCat:n=>DOLSOE_KEEP.includes(n)?"k":(DOLSOE_VEG.includes(n)?"veg":null),
+    catOf:it=>{ const c=itemCatOf(it); return c===null?"k":c; },
+    scope:fm=>fm==="add"?S().name+" 판에만 생겨요 (다른 가게 판은 그대로)":S().name+" 판에서만 바뀌어요",
+    delWhere:S().name+" "+v.name+" 판에서", delNote:"다른 가게 판은 그대로예요.",
+    addAfter:(aid,name,cat)=>{ const ni={id:uid(),name}; if(cat) ni.cat=cat; const tp=S().template, f=tplFind(tp,aid);
+      if(f) f.g.items.splice(f.i+1,0,ni); else { if(!tp.length) tp.push([]); if(!tp[0].length) tp[0].push({id:uid(),title:"",items:[]}); tp[0][tp[0].length-1].items.push(ni); }
+      return ni; },
+    rename:(id,name,cat)=>{ const f=tplFind(S().template,id); if(!f) return; f.it.name=name; if(cat) f.it.cat=cat; },
+    remove:id=>{ const tp=S().template, f=tplFind(tp,id); if(!f) return; ovGone([S()],id,f.it.name); f.g.items.splice(f.i,1); delete S().draft[id];
+      if(!f.g.items.length&&!f.g.title){ const col=tp[f.ci]; col.splice(col.indexOf(f.g),1); } }
   };
 }
 function oneOpen(){ const o=$('#oneview'); return !!(o&&!o.classList.contains('hide')); }
@@ -1193,6 +1236,7 @@ function renderOne(){
       <button onclick="onePaper()" aria-label="목록·종이 화면">📄</button>
     </div><div class="ov-board" id="ovBoard"></div>`;
   const board=$('#ovBoard'), GAP=4;
+  if(!A.items().length){ board.innerHTML=`<button class="ov-empty" onclick="oneEdit(null,'add')">＋ 품목 넣기</button>`; return; }
   const d=sentDiff(), chgBtn=!!(d&&!d.empty);
   let H=board.clientHeight-6, cols, rh, fs;
   const fitRows=(cs,h)=>Math.min(...cs.map(c=>{ const rows=c.reduce((a,g)=>a+g.length,0); return (h-GAP*(c.length-1)-2*c.length)/rows; }));
@@ -1232,36 +1276,88 @@ function renderOne(){
   board.onclick=e=>{ const r=e.target.closest('.ov-r'); if(r&&r.dataset.id) oneEdit(r.dataset.id); };   // 칸 누르면 글로 적기
   if(oneLiveText) showLive(oneLiveText,oneLiveSub);
 }
-/* 칸을 눌러 글로 적기 (음성이 안 될 때·조용히 적고 싶을 때). 버튼은 장갑 낀 손에도 크게 */
+/* 칸을 눌러 글로 적기 (음성이 안 될 때·조용히 적고 싶을 때). 버튼은 장갑 낀 손에도 크게.
+   맨 아래 '목록 고치기' 줄: ＋ 새 품목(누른 칸 바로 아래에) · ✎ 이름(돌쇠는 색·분류도) · 🗑 품목 삭제 */
 function oneItemOrder(){ const A=ovA(); return A.cols?[].concat(...A.cols().map(c=>[].concat(...c))):[].concat(...A.groups()); }
-function oneEdit(id){
-  const A=ovA(), list=oneItemOrder(); let idx=list.findIndex(it=>it.id===id); if(idx<0) return;
+let oneMissing=[], oneMissKey=null;   // 음성으로 말했는데 목록에 없던 말 → 새 품목 창에서 눌러 채우기
+function oneMissAdd(name,qty){ const A=ovA(); if(oneMissKey!==A.key){ oneMissing=[]; oneMissKey=A.key; }
+  const nm=String(name||"").trim(), k=normMatch(nm); if(!k) return;
+  oneMissing=oneMissing.filter(x=>normMatch(x.name)!==k); oneMissing.unshift({name:nm,qty:qty||""}); if(oneMissing.length>6) oneMissing.length=6; }
+function oneEdit(id,mode){
+  const A=ovA(); let list=oneItemOrder(), idx=list.findIndex(it=>it.id===id);
+  if(idx<0&&!(mode==="add"&&!list.length)) return;
   const old=$('#oeModal'); if(old) old.remove();
+  const tt=$('#toast'); if(tt) tt.classList.remove('on');   // 남아 있던 알림이 창 제목을 가리지 않게
   const m=document.createElement('div'); m.className="modal"; m.id="oeModal";
-  m.innerHTML=`<div class="card"><div class="oe-sub" id="oeSub"></div><div class="oe-name" id="oeName"></div>
-    <input id="oeIn" class="oe-in" type="text" inputmode="text" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="수량 (예: 2, 1박스, 냉장 1)">
-    <div class="oe-row"><button id="oeMinus">−1</button><button id="oePlus">+1</button>${A.kind==="text"?'<button id="oeCheck">✓ 체크만</button>':''}<button id="oeDel" class="del">✕ 빼기</button></div>
-    <div class="oe-row"><button id="oePrev">◀ 위 칸</button><button id="oeOk" class="ok">저장</button><button id="oeNext">아래 칸 ▶</button></div></div>`;
   m.onclick=e=>{ if(e.target===m) m.remove(); };   // 바깥 누르면 저장 안 하고 닫기
   document.body.appendChild(m);
-  const inp=m.querySelector('#oeIn');
-  const load=()=>{ const it=list[idx], q=A.get(it.id); m.querySelector('#oeName').textContent=it.name;
-    m.querySelector('#oeSub').textContent=A.name+" · "+A.storeName()+"   "+(idx+1)+"/"+list.length; inp.value=(q&&q!=="✓")?q:""; };
-  const apply=fn=>{ const before=JSON.stringify(A.snap()); fn(list[idx]);
-    if(JSON.stringify(A.snap())!==before){ oneUndo.push(before); if(oneUndo.length>30) oneUndo.shift(); A.meta().draftDay=todayStr(); saveDB(); renderOne(); A.after(); } };
-  const save=()=>apply(it=>{ const v=inp.value.trim();
-    if(v) A.set(it.id,normalizeQty(v)); else if(A.kind==="text"){ if(A.get(it.id)) A.set(it.id,"✓"); } else A.del(it.id); });   // 모노·인터넷은 수량만 지우면 체크는 유지
-  const step=d=>{ const cur=inp.value.trim()||(A.get(list[idx].id)==="✓"?"1":(A.get(list[idx].id)||"")); const r=cur?qtyAdd(normalizeQty(cur),"1",d):(d>0?"1":"");
-    inp.value=r; apply(it=>{ if(r) A.set(it.id,r); else A.del(it.id); }); };
-  m.querySelector('#oePlus').onclick=()=>step(1);
-  m.querySelector('#oeMinus').onclick=()=>step(-1);
-  m.querySelector('#oeDel').onclick=()=>{ apply(it=>A.del(it.id)); m.remove(); };
-  if(A.kind==="text") m.querySelector('#oeCheck').onclick=()=>{ apply(it=>A.set(it.id,"✓")); m.remove(); };
-  m.querySelector('#oeOk').onclick=()=>{ save(); m.remove(); };
-  m.querySelector('#oePrev').onclick=()=>{ save(); if(idx>0){ idx--; load(); inp.focus(); } };
-  m.querySelector('#oeNext').onclick=()=>{ save(); if(idx<list.length-1){ idx++; load(); inp.focus(); } };
-  inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); save(); m.remove(); } };
-  load(); inp.focus(); try{ inp.select(); }catch(e){}
+  const changed=()=>{ saveDB(); renderOne(); A.after(); };
+  const drawEdit=(preset,note)=>{
+    m.innerHTML=`<div class="card"><div class="oe-sub" id="oeSub"></div><div class="oe-name" id="oeName"></div>${note?`<div class="oe-note">${esc(note)}</div>`:''}
+      <input id="oeIn" class="oe-in" type="text" inputmode="text" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="수량 (예: 2, 1박스, 냉장 1)">
+      <div class="oe-row"><button id="oeMinus">−1</button><button id="oePlus">+1</button>${A.kind==="text"?'<button id="oeCheck">✓ 체크만</button>':''}<button id="oeDel" class="del">✕ 빼기</button></div>
+      <div class="oe-row"><button id="oePrev">◀ 위 칸</button><button id="oeOk" class="ok">저장</button><button id="oeNext">아래 칸 ▶</button></div>
+      <div class="oe-mng">목록 고치기 · 품목이 새로 생기거나 없어졌을 때</div>
+      <div class="oe-row mng"><button id="oeAdd">＋ 새 품목</button><button id="oeRen">${A.catChoices?"✎ 이름·색":"✎ 이름"}</button><button id="oeRm" class="del">🗑 품목 삭제</button></div></div>`;
+    const inp=m.querySelector('#oeIn');
+    const load=()=>{ const it=list[idx], q=A.get(it.id); m.querySelector('#oeName').textContent=it.name;
+      m.querySelector('#oeSub').textContent=A.name+" · "+A.storeName()+"   "+(idx+1)+"/"+list.length; inp.value=(q&&q!=="✓")?q:""; };
+    const apply=fn=>{ const before=JSON.stringify(A.snap()); fn(list[idx]);
+      if(JSON.stringify(A.snap())!==before){ oneUndo.push(before); if(oneUndo.length>30) oneUndo.shift(); A.meta().draftDay=todayStr(); changed(); } };
+    const save=()=>apply(it=>{ const v=inp.value.trim();
+      if(v) A.set(it.id,normalizeQty(v)); else if(A.kind==="text"){ if(A.get(it.id)) A.set(it.id,"✓"); } else A.del(it.id); });   // 모노·인터넷은 수량만 지우면 체크는 유지
+    const step=d=>{ const cur=inp.value.trim()||(A.get(list[idx].id)==="✓"?"1":(A.get(list[idx].id)||"")); const r=cur?qtyAdd(normalizeQty(cur),"1",d):(d>0?"1":"");
+      inp.value=r; apply(it=>{ if(r) A.set(it.id,r); else A.del(it.id); }); };
+    m.querySelector('#oePlus').onclick=()=>step(1);
+    m.querySelector('#oeMinus').onclick=()=>step(-1);
+    m.querySelector('#oeDel').onclick=()=>{ apply(it=>A.del(it.id)); m.remove(); };
+    if(A.kind==="text") m.querySelector('#oeCheck').onclick=()=>{ apply(it=>A.set(it.id,"✓")); m.remove(); };
+    m.querySelector('#oeOk').onclick=()=>{ save(); m.remove(); };
+    m.querySelector('#oePrev').onclick=()=>{ save(); if(idx>0){ idx--; load(); inp.focus(); } };
+    m.querySelector('#oeNext').onclick=()=>{ save(); if(idx<list.length-1){ idx++; load(); inp.focus(); } };
+    m.querySelector('#oeAdd').onclick=()=>{ save(); drawForm("add"); };
+    m.querySelector('#oeRen').onclick=()=>{ save(); drawForm("ren"); };
+    m.querySelector('#oeRm').onclick=()=>{ const it=list[idx], q=A.get(it.id);
+      if(!confirm("‘"+it.name+"’ 품목을 "+A.delWhere+" 지울까요?\n"+A.delNote+(q?"\n지금 적힌 것("+(q==="✓"?"체크":q)+")도 같이 지워져요.":"")+"\n\n오늘 발주에서만 빼려면 '취소'를 누르고 ✕ 빼기를 누르세요.")) return;
+      A.remove(it.id); oneUndo=oneUndo.map(s=>{ try{ const o=JSON.parse(s); delete o[it.id]; return JSON.stringify(o); }catch(e){ return s; } });
+      m.remove(); changed(); toast("지웠어요: "+it.name); };
+    inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); save(); m.remove(); } };
+    load(); if(preset) inp.value=preset; inp.focus(); try{ inp.select(); }catch(e){}
+  };
+  const drawForm=fm=>{   // fm: "add" 새 품목 넣기 · "ren" 이름 바꾸기
+    const it=list[idx]||null, cats=A.catChoices; let cat=it?A.catOf(it):(cats?"gj":""), picked=false, chipQty="";
+    const chips=(fm==="add"&&oneMissKey===A.key)?oneMissing.filter(x=>!A.items().some(i=>normMatch(i.name)===normMatch(x.name))):[];
+    m.innerHTML=`<div class="card"><div class="oe-sub">${esc(A.name+" · "+A.storeName())}</div>
+      <div class="oe-name">${fm==="add"?"＋ 새 품목":(cats?"✎ 이름·색 바꾸기":"✎ 이름 바꾸기")}</div>
+      <div class="oe-where">${fm==="add"?(it?"‘"+esc(it.name)+"’ 바로 아래에 넣어요":"첫 품목으로 넣어요"):"지금 이름: "+esc(it.name)}</div>
+      ${chips.length?`<div class="of-chips"><small>방금 말했는데 목록에 없던 것 · 누르면 채워져요</small>${chips.map((c,i)=>`<button data-i="${i}">${esc(c.name)}${c.qty?` <b>${esc(c.qty)}</b>`:""}</button>`).join("")}</div>`:""}
+      <input id="ofName" class="oe-in" type="text" maxlength="20" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="품목 이름 (예: 청경채)"><div class="oe-warn" id="ofWarn"></div>
+      ${cats?`<div class="of-cats">${cats.map(([k])=>`<button data-k="${k}" class="c-${k}"></button>`).join("")}</div>`:""}
+      <div class="oe-row"><button id="ofCancel">취소</button><button id="ofOk" class="ok">${fm==="add"?"넣기":"바꾸기"}</button></div>
+      <div class="oe-hint">${esc(A.scope(fm))}</div></div>`;
+    const ni=m.querySelector('#ofName'); if(fm==="ren") ni.value=it.name;
+    const paint=()=>m.querySelectorAll('.of-cats button').forEach(b=>{ const on=b.dataset.k===cat; b.classList.toggle('sel',on); b.textContent=(on?"✓ ":"")+cats.find(c=>c[0]===b.dataset.k)[1]; });
+    if(cats){ paint(); m.querySelectorAll('.of-cats button').forEach(b=>b.onclick=()=>{ cat=b.dataset.k; picked=true; paint(); ni.focus(); });
+      ni.oninput=()=>{ if(picked) return; const c=A.nameCat(ni.value.trim().replace(/\s+/g,"")); if(c){ cat=c; paint(); } }; }   // 판에 있던 이름(대파 등)을 적으면 색 자동
+    m.querySelectorAll('.of-chips button').forEach(b=>b.onclick=()=>{ const c=chips[+b.dataset.i]; ni.value=c.name; chipQty=c.qty||""; if(ni.oninput) ni.oninput(); ni.focus(); });
+    m.querySelector('#ofCancel').onclick=()=>{ if(list.length) drawEdit(); else m.remove(); };
+    const warn=t=>{ m.querySelector('#ofWarn').textContent=t; ni.focus(); };   // 알림 대신 창 안에 (위쪽 알림이 창 제목을 가려서)
+    const ok=()=>{ const name=ni.value.replace(/[,&=#]/g," ").trim().replace(/\s+/g," ");   // 쉼표·&·=·#는 목록·링크를 깨서 뺌
+      if(!name) return warn("품목 이름을 적어 주세요");
+      const dup=A.items().find(i=>!(fm==="ren"&&i.id===it.id)&&normMatch(i.name)===normMatch(name));
+      if(dup) return warn("이미 있어요: "+dup.name+" (같은 이름은 하나만)");
+      if(fm==="add"){ const n=A.addAfter(it?it.id:null,name,cats?cat:""); changed();
+        oneMissing=oneMissing.filter(x=>normMatch(x.name)!==normMatch(name));
+        list=oneItemOrder(); idx=Math.max(0,list.findIndex(x=>x.id===n.id));
+        const pq=chipQty?normalizeQty(chipQty):""; drawEdit(pq,pq?"✓ 넣었어요 · 들은 수량("+pq+") 채워 둠 → 저장 누르면 들어가요":"✓ 넣었어요 · 수량이 있으면 적고 저장"); }
+      else { const was=it.name; A.rename(it.id,name,cats?cat:""); changed();
+        list=oneItemOrder(); idx=Math.max(0,list.findIndex(x=>x.id===it.id)); drawEdit(null,was===name?"✓ 바꿨어요":"✓ 이름 바꿈 (전: "+was+")"); }
+    };
+    m.querySelector('#ofOk').onclick=ok;
+    ni.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); ok(); } };
+    ni.focus(); if(fm==="ren") try{ ni.select(); }catch(e){}
+  };
+  if(idx<0) drawForm("add"); else drawEdit();
 }
 window.addEventListener('resize',()=>{ if(oneOpen()) renderOne(); });
 /* ===== 실시간 받아쓰기: 말하는 동안 들은 만큼 계속 보내서 글자를 바로바로 보여주고, 말이 끝나면 최종으로 표에 넣음 ===== */
@@ -1492,12 +1588,18 @@ function jamo(s){ let r=""; for(const ch of s){ const c=ch.charCodeAt(0)-0xAC00;
 const ITEM_PREFIX=/^(냉동|절단|탈각|사각|양념|볶음|고운|건|통|간|백|맛|생|라텍스|검정|투명|스파크|가정용|몽고|환만|코베아|스펀지|평판|누드|완숙|방울|샐러드|한입|신|사조|나마|엑스트라|트러플|발사믹|유자|휘핑|멸치|잡화|치킨|꽃|설탕|고추|땡초|오징어맛|매화|유부|1cm|3mm|15미|15cm|27x43|32x74)/;
 function itemSpoken(it,text){
   const T=normMatch(text||""); if(!T) return false; const TJ=jamo(T);
+  const wpos=[], starts=[]; { let pos=0; String(text).split(/\s+/).forEach(w=>{ const n=normMatch(w); if(!n) return; wpos.push(pos); starts.push(jamo(T.slice(0,pos)).length); pos+=n.length; }); } if(!starts.length){ wpos.push(0); starts.push(0); }
   const terms=new Set([it.name]); itemTerms(it.name).forEach(t=>terms.add(t));
   for(const a in ITEM_ALIAS) if(ITEM_ALIAS[a]===it.name) terms.add(a);
   const core=it.name.replace(ITEM_PREFIX,""); if(core.length>=2&&core!==it.name) terms.add(core);
   for(const t0 of terms){ const t=normMatch(t0); if(t.length<2) continue; if(T.includes(t)) return true;
     const tj=jamo(t), lim=Math.max(1,Math.floor(tj.length*0.25));
-    for(let w=Math.max(2,tj.length-2); w<=tj.length+2; w++) for(let i=0;i+w<=TJ.length;i++){ if(lev(tj,TJ.slice(i,i+w))<=lim) return true; } }
+    for(let w=Math.max(2,tj.length-2); w<=tj.length+2; w++) for(const i of starts){ if(i+w<=TJ.length&&lev(tj,TJ.slice(i,i+w))<=lim) return true; } }
+  // 별명이 없는 품목(새로 넣은 것 등)을 앞부분만 말했을 때: 낱말 첫머리가 이름 앞 2글자 이상과 같고, 그 말이 다른 품목 이름엔 없으면 말한 걸로 ("새송이" → 새송이버섯)
+  const others=ovA().items().filter(x=>x.id!==it.id).map(x=>normMatch(x.name));
+  for(const nm of [normMatch(it.name),normMatch(core)]){ if(nm.length<3) continue;
+    for(const p of wpos){ let l=0; while(p+l<T.length&&l<nm.length&&T[p+l]===nm[l]) l++;
+      if(l>=2&&(l>=3||l*2>=nm.length)){ const sub=T.slice(p,p+l); if(!others.some(o=>o.includes(sub))) return true; } } }   // 3글자 이상, 또는 이름 절반 이상
   return false;
 }
 function itemNamedIn(it,text){   // 받아쓴 글에 이 품목 이름·별명이 그대로 들어 있나 (비슷한 말은 안 침)
@@ -1517,6 +1619,7 @@ async function sendOneVoice(blob){
    +'  예: 땡초어묵→땡초맛어묵, 큐브망고→냉동큐브망고, 큐브치즈→냉동큐브치즈, 쭈꾸미→냉동쭈꾸미, 꽃게→절단꽃게, 락스→락스말통, 간장·진간장→몽고진간장말통, 식초→환만식초말통, 미림→미림말통, 샐러드→샐러드야채5종, 올리브유→엑스트라버진오일, 장갑 에스→라텍스장갑S, 쓰봉→검정쓰봉50L(투명이면 투명쓰봉50L).\n'
    +'  더 예: 방토→방울토마토, 완토→완숙토마토, 엑버진→엑스트라버진오일, 다진마늘→간마늘, 위생장갑→비닐장갑, 큰 행주→32x74행주, 작은 행주→27x43행주, 삼미리(3미리) 삼겹살→3mm삼겹살, 일센치 삼겹살→1cm삼겹살, 쓰레기봉투→검정쓰봉50L, 고춧가루→고운고추가루, 생와사비→나마와사비.\n'
    +'  앞이나 뒤에 붙은 꾸밈말로 하나가 정해지면 그걸로 골라라: 행주 큰 거·큰 행주→32x74행주, 행주 작은 거→27x43행주, 쓰봉 투명→투명쓰봉50L, 쓰봉 검정·검은 거→검정쓰봉50L, 토마토 방울→방울토마토, 토마토 완숙→완숙토마토, 장갑 라지→라텍스장갑L, 수세미 철→철수세미, 수세미 스펀지→스펀지수세미, 수세미 평판→평판수세미, 후추 통→통후추, 후추 흰→백후추, 마늘 다진·간→간마늘, 마늘 통·깐→통마늘, 명란 파지→명란파지, 명란 백→백명란.\n'
+   +'  단, 목록에 없는 다른 물건이면 이름 일부가 같아도 목록 품목으로 바꾸지 말고 changes에 들은 이름 그대로(수량과 함께) 적어라(예: 새송이버섯≠팽이버섯, 양상추≠양배추, 적양파≠양파). 앱이 "목록에 없음"으로 알려 준다.\n'
    +'  그래도 같은 말이 여러 품목에 해당하면(예: 꾸밈말 없이 그냥 "어묵", "장갑", "삼겹살", "수세미", "후추", "마늘", "명란", "토마토", "행주") 추측하지 말고 그 말을 unknown에 넣어라.\n'
    +'[현재발주]는 지금까지 적힌 수량이다. 이번 말에 담긴 변경만 뽑아 아래 형식의 JSON 하나만 출력하라(설명 금지).\n'
    +'{"heard":"들은 말 그대로 받아쓰기","changes":[{"item":"품목목록의 정확한 이름","op":"set|add|sub|remove","qty":"수량"}],"undo":false,"clear":false,"unknown":["목록에서 못 찾은 말"]}\n'
@@ -1568,7 +1671,7 @@ const ITEM_ALIAS={"방토":"방울토마토","완토":"완숙토마토","토마�
  "삼미리삼겹살":"3mm삼겹살","3미리삼겹살":"3mm삼겹살","삼밀리삼겹살":"3mm삼겹살","3밀리삼겹살":"3mm삼겹살","삼미리":"3mm삼겹살","일센치삼겹살":"1cm삼겹살","1센치삼겹살":"1cm삼겹살","일센치":"1cm삼겹살","1센치":"1cm삼겹살",
  "라텍스장갑라지":"라텍스장갑L","라텍스장갑엘":"라텍스장갑L","장갑라지":"라텍스장갑L","라텍스장갑미디엄":"라텍스장갑M","라텍스장갑미디움":"라텍스장갑M","라텍스장갑엠":"라텍스장갑M","장갑미디엄":"라텍스장갑M","장갑미디움":"라텍스장갑M",
  "라텍스장갑스몰":"라텍스장갑S","라텍스장갑에스":"라텍스장갑S","장갑스몰":"라텍스장갑S","목장갑":"목장갑","면장갑":"목장갑","고무장갑":"고무장갑","비닐장갑":"비닐장갑",
- "땡초어묵":"땡초맛어묵","오징어어묵":"오징어맛어묵","사각":"사각오뎅","사각어묵":"사각오뎅","김치":"김치10kg","설탕":"설탕3kg","소금":"꽃소금3kg","물엿":"물엿","화유":"화유","카누":"카누","녹차":"녹차"};
+ "숙주나물":"숙주","땡초어묵":"땡초맛어묵","오징어어묵":"오징어맛어묵","사각":"사각오뎅","사각어묵":"사각오뎅","김치":"김치10kg","설탕":"설탕3kg","소금":"꽃소금3kg","물엿":"물엿","화유":"화유","카누":"카누","녹차":"녹차"};
 function aliasItem(name){ const k=normMatch(name||""); if(!k) return null; const items=ovA().items();
   for(const a in ITEM_ALIAS){ if(normMatch(a)===k){ const t=items.find(i=>i.name===ITEM_ALIAS[a]); if(t) return t; } } return null; }
 function partialMatches(name){
@@ -1587,12 +1690,14 @@ function findItemByName0(name){
   let hit=items.find(i=>i.name===name)||items.find(i=>normMatch(i.name)===k)||aliasItem(name)
     ||items.find(i=>itemTerms(i.name).some(t=>normMatch(t)===k));   // 같은말 묶음 (방토=방울토마토 등)
   if(!hit){ const c=partialMatches(name); if(c.length===1) hit=c[0]; else if(c.length>1) return null; }
-  if(!hit&&k.length>=2){ let best=null; items.forEach(i=>{ const d=lev(k,normMatch(i.name)); if(!best||d<best.d) best={i,d}; }); if(best&&best.d<=Math.max(1,Math.ceil(normMatch(best.i.name).length*0.3))) hit=best.i; }
+  if(!hit&&k.length>=2){ let best=null, tie=false; items.forEach(i=>{ const d=lev(k,normMatch(i.name)); if(!best||d<best.d){ best={i,d}; tie=false; } else if(d===best.d) tie=true; });
+    const L=best?normMatch(best.i.name).length:0, lim=L>=7?2:(L>=4?1:0);   // 짧은 이름은 한 글자만 달라도 다른 물건 (양상추≠양배추, 새송이버섯≠팽이버섯, 적양파≠양파)
+    if(best&&!tie&&best.d<=lim) hit=best.i; }
   return hit;
 }
 function applyOneVoice(res){
   const A=ovA(); const before=JSON.stringify(A.snap()); const heard=String(res.heard||"").trim();
-  const done=[], miss=(Array.isArray(res.unknown)?res.unknown:[]).map(String).filter(Boolean), held=[], batchSet={};
+  const done=[], miss=(Array.isArray(res.unknown)?res.unknown:[]).map(String).filter(Boolean), held=[], batchSet={}, missQ={};
   const proof=(res._plain!=null&&String(res._plain).trim())?String(res._plain):heard;   // 목록 없이 받아쓴 글 우선, 없으면 AI가 들은 글
   if(res.clear&&!/(전부|전체|모두|다\s*지워|다\s*취소|처음부터|싹\s*다)/.test(proof+" "+heard)) res.clear=false;
   if(res.undo&&!/(방금|아까|되돌|취소|그거|원래대로)/.test(proof+" "+heard)) res.undo=false;
@@ -1601,7 +1706,7 @@ function applyOneVoice(res){
   if(res.clear){ if(!confirm("이 발주를 전부 지울까요?")) return; oneUndo.push(before); A.clearAll(); done.push("전부 지움"); }
   else if(res.undo){ const u=oneUndo.pop(); if(!u){ oneNotice("되돌릴 게 없어요"); return; } A.restore(JSON.parse(u)); done.push("↩ 방금 바꾼 것 되돌림"); }
   else {
-    (Array.isArray(res.changes)?res.changes:[]).forEach(c=>{ const it=findItemByName(String(c.item||"")); if(!it){ if(c.item) miss.push(String(c.item)); return; }
+    (Array.isArray(res.changes)?res.changes:[]).forEach(c=>{ const it=findItemByName(String(c.item||"")); if(!it){ if(c.item){ miss.push(String(c.item)); if(c.qty) missQ[String(c.item)]=String(c.qty); } return; }
       let op=String(c.op||"").toLowerCase();
       if(op==="add"&&/(바꿔|바꾸|변경|수정|(으)?로\s*(해|하자|가자|할게|줘))/.test(heard)&&!/(더|추가로|추가해)/.test(heard)) op="set";   /* "세 개로 바꿔"는 더하기가 아님 */
       const q=String(c.qty==null?"":c.qty).trim(); const had=A.get(it.id);
@@ -1617,9 +1722,9 @@ function applyOneVoice(res){
   if(oneUndo.length>30) oneUndo.shift();
   A.meta().draftDay=todayStr(); saveDB(); renderOne(); A.after();
   const amb=[], none=[], again=[]; miss.forEach(w=>{ const hit=findItemByName(w); if(hit){ if(!done.some(x=>x.startsWith(hit.name))) again.push(hit.name); return; }
-    const c=partialMatches(w); if(c.length>1) amb.push(w+"? ("+c.slice(0,4).map(i=>i.name).join("/")+(c.length>4?"…":"")+")"); else none.push(w); });
+    const c=partialMatches(w); if(c.length>1) amb.push(w+"? ("+c.slice(0,4).map(i=>i.name).join("/")+(c.length>4?"…":"")+")"); else none.push(w); }); none.forEach(w=>oneMissAdd(w,missQ[w]||""));
   const msg=(heard?'🎤 "'+heard+'"\n':'')+(done.length?"→ "+done.join(" · "):"→ 바뀐 것 없음")+(window.lastAIms?"  ("+(window.lastAIms/1000).toFixed(1)+"초)":"")
-    +(held.length?"\n❓ 말 안 한 것 같아 안 넣음: "+held.join(", "):"")+(again.length?"\n❓ 다시 말해 주세요: "+again.join(", "):"")+(amb.length?"\n❓ 어느 거예요: "+amb.join(", "):"")+(none.length?"\n⚠ "+A.name+" "+A.storeName()+" 목록에 없음: "+none.join(", "):"");
+    +(held.length?"\n❓ 말 안 한 것 같아 안 넣음: "+held.join(", "):"")+(again.length?"\n❓ 다시 말해 주세요: "+again.join(", "):"")+(amb.length?"\n❓ 어느 거예요: "+amb.join(", "):"")+(none.length?"\n⚠ "+A.name+" "+A.storeName()+" 목록에 없음: "+none.join(", ")+"\n   (넣으려면 칸 누르고 ＋ 새 품목)":"");
   if(oneRec||document.querySelector('#ovLive')){ oneLiveRes=msg.replace(/^🎤 "[^"]*"\n/,""); showLive(oneLiveText||"…",oneLiveSub||oneStatus()); return; }
   const d=sentDiff(); if(d&&!d.empty&&done.length) showChangeSheet(true,msg); else toast(msg);
 }
@@ -1629,6 +1734,7 @@ function sentDiff(){
   const a=m.sent.draft||{}, b=A.snap(), add=[], del=[], chg=[];
   A.items().forEach(it=>{ const x=a[it.id], y=b[it.id];
     if(!x&&y) add.push(it.name+(y==="✓"?"":" "+y)); else if(x&&!y) del.push(it.name); else if(x&&y&&x!==y) chg.push(it.name+" "+(x==="✓"?"":x)+"→"+(y==="✓"?"체크":y)); });
+  const gone=m.sent.gone||{}; Object.keys(gone).forEach(id=>{ if(a[id]&&!b[id]) del.push(gone[id]); });   // 보낸 뒤 목록에서 지운 품목
   return {add,del,chg,empty:!add.length&&!del.length&&!chg.length};
 }
 function changeText(){
@@ -1703,7 +1809,7 @@ function howtoHTML(){
   <div class="step"><div class="n">2</div><div><b>수량 입력</b><small>품목 옆 빈칸에 자유롭게. 1박스·5팩·6개 다 됨. 오른쪽 아래 🎤 버튼으로 말로도 가능("숙주 1박스").</small></div></div>
   <div class="step"><div class="n">3</div><div><b>📷 이미지 저장</b><small>맨 위 초록 버튼. 발주서가 사진으로 만들어진다.</small></div></div>
   <div class="step"><div class="n">4</div><div><b>공유하기 (카톡)</b><small>미리보기에서 [공유하기] → 카톡방 선택해서 톡. 사진첩 저장도 따로 됨.</small></div></div>
-  <div class="box"><h3>품목이 바뀌었을 때</h3><p style="margin:0">오른쪽 위 <b>✎ 편집</b> → 이름 수정·삭제, ＋품목/＋그룹 추가. 다 됐으면 <b>✓ 완료</b>. 우리 매장에서만 바뀐다.</p></div>
+  <div class="box"><h3>품목이 바뀌었을 때</h3><p style="margin:0">오른쪽 위 <b>✎ 편집</b> → 이름 수정·삭제, ＋품목/＋그룹 추가. 다 됐으면 <b>✓ 완료</b>. 우리 매장에서만 바뀐다.<br><b>📱 한눈 보기</b>에서는 칸을 누르고 맨 아래 <b>목록 고치기</b>: ＋ 새 품목(누른 칸 바로 아래) · ✎ 이름 · 🗑 품목 삭제. 모노마트·인터넷은 모든 가게 목록이 같이 바뀐다.</p></div>
   <div class="box"><h3>🎤 음성 (무료)</h3><p style="margin:0">오른쪽 아래 파란 <b>🎤 음성</b> 누르고 <b>"숙주 한 박스"</b>처럼 말하면 자동 입력. "한 박스"→1박스, "삼백그램"→300g 로 알아서 정리됨. 안드로이드 크롬이 제일 잘 잡음.</p></div>
   <div class="box"><h3>🤖 AI 음성 (더 정확)</h3><p style="margin:0">보라색 <b>🤖 AI</b> = 녹음해서 AI가 인식. 외래어 메뉴명·긴 문장에 강함.${GEMINI_API_KEY?"":' 구글 AI Studio에서 <b>무료 키</b> 발급받아 아래에 한 번 넣으면 됨. (https 배포 + 마이크 허용 필요)'}</p>${GEMINI_API_KEY?'':'<button class="btn acc" onclick="setGeminiKey()">🤖 AI 음성 키 설정</button>'}</div>`;
 }
@@ -1966,7 +2072,12 @@ function fallbackCopy(text,done){
 }
 function toggleTvEdit(){ tvEdit=!tvEdit; $('#tvEdit').textContent=tvEdit?"✓ 완료":"✎ 편집"; $('#tvEdit').classList.toggle('acc',tvEdit); renderTvBody(); }
 function tvAddItem(){ const el=$('#tvNewName'); const nm=(el?el.value:"").trim(); if(!nm){toast("품목 이름을 적어줘"); if(el)el.focus(); return;} const ni={id:uid(),name:nm}; VT().items.push(ni); tvAddToStoreFavs(ni.id); saveDB(); renderTvBody(); const n=$('#tvNewName'); if(n)n.focus(); toast("추가됨: "+nm); }
-function tvDel(idx){ const it=VT().items[idx]; VT().items.splice(idx,1); if(VT().storeChecks)Object.values(VT().storeChecks).forEach(c=>{delete c.checked[it.id]; delete c.qty[it.id];}); if(VT().favs)Object.values(VT().favs).forEach(f=>{const i=f.indexOf(it.id); if(i>=0)f.splice(i,1);}); if(VT().pars)Object.values(VT().pars).forEach(m=>{delete m[it.id];}); delete VT().checked[it.id]; if(VT().qty)delete VT().qty[it.id]; saveDB(); renderTvBody(); toast("삭제됨"); }
+function tvRemoveItem(v,id){ const k=v.items.findIndex(x=>x.id===id); if(k>=0) v.items.splice(k,1);   // 품목 + 가게마다 체크·수량·자주 품목·기준 수량까지
+  if(v.storeChecks) Object.values(v.storeChecks).forEach(c=>{ if(c.checked) delete c.checked[id]; if(c.qty) delete c.qty[id]; });
+  if(v.favs) Object.values(v.favs).forEach(f=>{ const i=f.indexOf(id); if(i>=0) f.splice(i,1); });
+  if(v.pars) Object.values(v.pars).forEach(p=>{ delete p[id]; });
+  if(v.checked) delete v.checked[id]; if(v.qty) delete v.qty[id]; }
+function tvDel(idx){ const v=VT(), it=v.items[idx]; if(!it) return; ovGone(Object.values(v.ovMeta||{}),it.id,it.name); tvRemoveItem(v,it.id); saveDB(); renderTvBody(); toast("삭제됨"); }
 function tvMove(idx,dir){ const a=VT().items, j=idx+dir; if(j<0||j>=a.length)return; const t=a[idx]; a[idx]=a[j]; a[j]=t; saveDB(); renderTvBody(); }
 /* 가게마다 체크·수량을 따로 보관: 지금 가게 것은 v.checked/v.qty, 나머지 가게 것은 v.storeChecks에 넣어둠 */
 function tvSwitchStore(i){
