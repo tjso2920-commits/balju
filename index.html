@@ -1199,7 +1199,8 @@ async function oneMic(){
       else if(R.spoke&&rms<quiet){ R.quiet+=d.length/R.rate; if(R.quiet>0.8){ oneStop("silence"); return; } }
       else R.quiet=0; }
     if(sec>30){ oneStop("max"); return; }
-    if(R.spoke&&!R.busy&&sec>=1.3&&(R.len-R.lastLen)/R.rate>=0.9&&!(R.live&&R.live.ok)) onePartial(R);
+    if(Math.floor(sec)!==R.lastStat){ R.lastStat=Math.floor(sec); if(!(R.live&&R.live.textAt)&&(!oneLiveText||oneLiveText==="말하세요"||oneLiveText==="…")) showLive(oneLiveText||"말하세요","🎤 듣는 중 · 실시간: "+(liveDead?"안 됨":(liveStatus||"연결 중"))); }
+    if(R.spoke&&!R.busy&&sec>=1.3&&(R.len-R.lastLen)/R.rate>=0.9&&!(R.live&&R.live.flowing())) onePartial(R);
   };
   src.connect(proc); proc.connect(ac.destination);
   setAI(true); showLive("말하세요","🎤 듣는 중 · 말이 끝나면 자동으로 들어가요");
@@ -1207,28 +1208,30 @@ async function oneMic(){
 /* 말하는 속도에 맞춰 글자 보여주기: 구글 실시간 받아쓰기(Gemini Live)에 소리를 계속 흘려보냄.
    연결이 안 되면 아래 onePartial(1초마다 묻기)로 자동 대체. 표에 넣는 최종 결과는 따로 정확하게 다시 확인함 */
 const LIVE_SETUPS=[
-  {model:"models/gemini-3.5-transcribe-live", extra:{}},
-  {model:"models/gemini-transcribe-live-1", extra:{}},
-  {model:"models/gemini-3.1-flash-live-preview", extra:{generationConfig:{responseModalities:["TEXT"]},systemInstruction:{parts:[{text:"사용자의 말을 듣기만 하고 아무 대답도 하지 마라."}]}}}
+  {name:"3.5 받아쓰기", model:"models/gemini-3.5-transcribe-live", tr:true, extra:{}},
+  {name:"받아쓰기1", model:"models/gemini-transcribe-live-1", tr:true, extra:{}},
+  {name:"3.1 라이브", model:"models/gemini-3.1-flash-live-preview", tr:false, extra:{generationConfig:{responseModalities:["TEXT"]},systemInstruction:{parts:[{text:"사용자의 말을 듣기만 하고 아무 대답도 하지 마라."}]}}}
 ];
-let liveIdx=0, liveDead=false, liveLastErr="";
+let liveIdx=0, liveDead=false, liveLastErr="", liveStatus="";
 function liveOpen(R){
   if(liveDead||!window.WebSocket) return null;
   const key=geminiKey(); if(!key) return null;
   const L={ok:false,ws:null,q:[],text:"",closed:false,tries:0};
   const connect=()=>{
     if(L.closed) return; if(liveIdx>=LIVE_SETUPS.length){ liveDead=true; return; }
-    const cfg=LIVE_SETUPS[liveIdx]; let ready=false;
+    const cfg=LIVE_SETUPS[liveIdx]; let ready=false; liveStatus=cfg.name+" 연결 중";
     const ws=new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="+encodeURIComponent(key));
     L.ws=ws;
     ws.onopen=()=>{ ws.send(JSON.stringify({setup:Object.assign({model:cfg.model,inputAudioTranscription:{}},cfg.extra)})); };
     ws.onmessage=async ev=>{ let raw=ev.data; if(typeof raw!=="string"){ try{ raw=await (raw.text?raw.text():new Response(raw).text()); }catch(_){ return; } }
       let d; try{ d=JSON.parse(raw); }catch(_){ return; }
-      if(d.setupComplete!==undefined){ ready=true; L.ok=true; const q=L.q; L.q=[]; q.forEach(m=>ws.send(m)); return; }
-      const sc=d.serverContent; const t=sc&&sc.inputTranscription&&sc.inputTranscription.text;
-      if(t){ L.text+=t; if(oneRec===R) showLive(L.text.trim(),"🎤 듣는 중 · 실시간"); } };
+      if(d.setupComplete!==undefined){ ready=true; L.ok=true; L.okAt=performance.now(); liveStatus=cfg.name+" 연결됨, 글자 기다리는 중"; const q=L.q; L.q=[]; q.forEach(m=>ws.send(m)); return; }
+      const sc=d.serverContent; let t=sc&&sc.inputTranscription&&sc.inputTranscription.text;
+      if(!t&&cfg.tr&&sc&&sc.modelTurn) t=(sc.modelTurn.parts||[]).map(p=>p.text||"").join("");
+      if(t){ L.text+=t; L.textAt=performance.now(); liveStatus=cfg.name; if(oneRec===R) showLive(L.text.trim(),"🎤 듣는 중 · 실시간 ("+cfg.name+")"); } };
     ws.onclose=ev=>{ L.ok=false; if(L.closed) return;
-      if(!ready){ liveLastErr=(ev.reason||("code "+ev.code)); liveIdx++; if(L.tries++<LIVE_SETUPS.length) connect(); } };
+      liveLastErr=(ev.reason||("code "+ev.code)); liveStatus=cfg.name+" 끊김: "+liveLastErr;
+      if(!ready){ liveIdx++; if(L.tries++<LIVE_SETUPS.length) connect(); } };
     ws.onerror=()=>{};
   };
   connect();
@@ -1237,7 +1240,9 @@ function liveOpen(R){
     const u8=new Uint8Array(pcm.buffer); let bin=""; for(let i=0;i<u8.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));
     const msg=JSON.stringify({realtimeInput:{audio:{data:btoa(bin),mimeType:"audio/pcm;rate=16000"}}});
     if(L.ok&&L.ws&&L.ws.readyState===1) L.ws.send(msg); else if(L.q.length<60) L.q.push(msg); };
-  L.close=()=>{ L.closed=true; try{ if(L.ws&&L.ws.readyState===1) L.ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}})); }catch(_){} try{ L.ws&&L.ws.close(); }catch(_){} };
+  L.flowing=()=>!!(L.textAt&&performance.now()-L.textAt<2500);
+  L.silentTooLong=()=>!!(L.ok&&!L.textAt&&L.okAt&&performance.now()-L.okAt>3500);
+  L.close=()=>{ L.closed=true; if(L.silentTooLong()){ liveIdx++; if(liveIdx>=LIVE_SETUPS.length) liveDead=true; } try{ if(L.ws&&L.ws.readyState===1) L.ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}})); }catch(_){} try{ L.ws&&L.ws.close(); }catch(_){} };
   return L;
 }
 let partialPauseUntil=0;
@@ -1256,7 +1261,8 @@ async function onePartial(R){
       if(!t) throw new Error("empty"); return t; };
     // 1초 간격 글자는 한 모델만 써서 무료 사용량을 아낌 (최종으로 표에 넣을 때 쓸 몫을 남김). 바쁘다고 하면 1분 쉼
     let txt=""; try{ txt=await one(ONE_RACE[1]); }catch(e){ if(/HTTP (429|5\d\d)/.test(String(e&&e.message))) partialPauseUntil=Date.now()+60000; }
-    if(txt&&txt.length<=sec*14+6&&oneRec===R&&my===R.seq) showLive(txt,"🎤 듣는 중 · 1초 간격"+(liveDead?" (실시간 연결 안 됨: "+liveLastErr.slice(0,40)+")":""));
+    if(txt&&R.live&&R.live.text&&txt.length<R.live.text.trim().length) txt="";
+    if(txt&&txt.length<=sec*14+6&&oneRec===R&&my===R.seq) showLive(txt,"🎤 듣는 중 · 1초 간격 (실시간: "+(liveDead?"안 됨 "+liveLastErr.slice(0,30):(liveStatus||"없음"))+")");
   }catch(e){}
   finally{ if(R.ctl===ctl) R.busy=false; }
 }
