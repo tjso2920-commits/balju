@@ -707,7 +707,7 @@ function liveGroup(g,ci){
     const qt=document.createElement('td'); qt.className="qt";
     const inp=document.createElement('input'); inp.className="qi"; inp.type="text"; inp.inputMode="text"; inp.setAttribute('enterkeyhint','next');
     inp.value=S().draft[it.id]||"";
-    inp.oninput=e=>{const v=e.target.value.trim(); if(v)S().draft[it.id]=v; else delete S().draft[it.id]; saveDB();};
+    inp.oninput=e=>{const v=e.target.value.trim(); if(v)S().draft[it.id]=v; else delete S().draft[it.id]; S().draftDay=todayStr(); saveDB();};
     qt.appendChild(inp); tr.appendChild(qt);
     if(editMode){const dl=document.createElement('td'); dl.className="dl"; dl.textContent="✕";
       dl.onclick=()=>{for(const col of S().template)for(const gg of col){const i=gg.items.indexOf(it); if(i>-1){gg.items.splice(i,1); saveDB(); renderForm(); return;}}};
@@ -1073,38 +1073,16 @@ async function sendToGemini(blob){
     : '다음 오디오는 한국어 식자재 발주 음성이다. 아래 "품목목록" 중에서 말한 품목만 골라 수량을 뽑아라. '
       +'수량은 한국어 수사·단위를 숫자와 기호로 정규화하라(예: "한 박스"→"1박스", "삼백그램"→"300g", "두 단"→"2단"). '
       +'목록에 없는 품목은 무시. 반드시 JSON 객체만 출력(설명·마크다운 금지): {"품목명":"수량"}.\n\n품목목록: '+items.join(", ");
-  const body={contents:[{parts:[{text:prompt},{inline_data:{mime_type:blob.type||"audio/webm",data:b64}}]}],generationConfig:{temperature:0,response_mime_type:"application/json",maxOutputTokens:300}};
-  const models=[GEMINI_MODEL]; if(GEMINI_FALLBACK && GEMINI_FALLBACK!==GEMINI_MODEL) models.push(GEMINI_FALLBACK);
-  const MAX=3;
-  for(let attempt=0; attempt<MAX; attempt++){
-    const model=models[Math.min(attempt,models.length-1)];
-    const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(key);
-    try{
-      const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      let j={}; try{j=await r.json();}catch(_){}
-      if(r.ok){
-        let txt=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("");
-        txt=txt.replace(/```json|```/g,"").trim();
-        let parsed; try{parsed=JSON.parse(txt);}catch(e){ toast("AI 응답 파싱 실패 — 다시 말해줘"); return; }
-        if(board){
-          let arr=Array.isArray(parsed)?parsed:(parsed&&typeof parsed==="object"?Object.keys(parsed).map(k=>k+" "+parsed[k]):[]);
-          const a=boardAddSpokenLines(arr.map(x=>String(x)));
-          if(!a.length){ toast("❓ 인식된 품목 없음"); return; }
-          toast("🤖 "+a.join(", ")); return;
-        }
-        applyAIMap(parsed); return;
-      }
-      const msg=(j.error&&j.error.message)||("HTTP "+r.status);
-      const overloaded = r.status===503 || r.status===429 || r.status===500 || /overload|high demand|unavailable|try again|resource has been exhausted/i.test(msg);
-      if(r.status===400 && /API key|API_KEY|invalid/i.test(msg)){ toast("AI 키가 잘못됨 — 사용방법에서 다시 설정"); return; }
-      if(overloaded && attempt<MAX-1){ setAI(false,"⏳ 재시도"); toast("Gemini 혼잡… 자동 재시도 "+(attempt+1)+"/"+(MAX-1)); await sleep(1200*(attempt+1)); continue; }
-      toast("Gemini 오류: "+msg); return;
-    }catch(e){
-      if(attempt<MAX-1){ toast("네트워크 재시도 "+(attempt+1)); await sleep(1000*(attempt+1)); continue; }
-      toast("네트워크 오류 (인터넷 확인)"); return;
-    }
+  const body={contents:[{parts:[{text:prompt},{inline_data:{mime_type:blob.type||"audio/webm",data:b64}}]}],generationConfig:{temperature:0,response_mime_type:"application/json"}};
+  // 한눈 보기와 같은 빠른 길 (가벼운 모델 + 생각 최소, 늦으면 다른 모델, 12초 넘으면 포기)
+  const parsed=await geminiJSON(body); if(parsed==null) return;
+  if(board){
+    let arr=Array.isArray(parsed)?parsed:(parsed&&typeof parsed==="object"?Object.keys(parsed).map(k=>k+" "+parsed[k]):[]);
+    const a=boardAddSpokenLines(arr.map(x=>String(x)));
+    if(!a.length){ toast("❓ 인식된 품목 없음"); return; }
+    toast("🤖 "+a.join(", ")); return;
   }
-  toast("Gemini 혼잡이 계속돼요. 잠시 후 🤖 다시 눌러줘");
+  applyAIMap(parsed);
 }
 function applyAIMap(map){
   const names=allItems().map(it=>({it,name:normMatch(it.name)}));
@@ -1123,7 +1101,11 @@ function applyAIMap(map){
 /* ===== 돌쇠 한눈 보기: 폰 한 화면에 전체표 + 음성(Gemini)으로 추가·취소 + 보낸 뒤 바뀐 것만 카톡 글로 ===== */
 let oneUndo=[];
 function oneOpen(){ const o=$('#oneview'); return !!(o&&!o.classList.contains('hide')); }
-function showOne(){ const o=$('#oneview'); if(!o) return; try{ DB.lastOne={at:Date.now()}; saveDB(); }catch(e){} o.classList.remove('hide'); document.body.classList.add('ov'); showVoiceFabs(false); renderOne(); }
+function showOne(){ const o=$('#oneview'); if(!o) return; try{ DB.lastOne={at:Date.now()}; saveDB(); }catch(e){}
+  const dp=$('#dpick'), today=todayStr(); if(dp&&dp.value&&dp.value<today) dp.value=today;
+  const st=S(); if(st&&Object.keys(st.draft||{}).length&&st.draftDay&&st.draftDay<today){
+    setTimeout(()=>{ if(confirm(st.draftDay.slice(5).replace("-","/")+"에 적어둔 발주가 남아 있어요.\n지우고 새로 시작할까요?\n(취소를 누르면 그대로 둬요)")){ st.draft={}; delete st.sent; oneUndo=[]; } st.draftDay=today; saveDB(); renderOne(); if(viewMode==="form") renderForm(); },50); }
+  o.classList.remove('hide'); document.body.classList.add('ov'); showVoiceFabs(false); renderOne(); }
 function hideOne(){ if(oneRec) oneStop("cancel"); const o=$('#oneview'); if(o) o.classList.add('hide'); document.body.classList.remove('ov'); }
 document.addEventListener('visibilitychange',()=>{ if(document.hidden&&oneRec) oneStop(oneRec.spoke?"hidden":"cancel"); });
 function onePaper(){ hideOne(); showVoiceFabs(true); renderToolbar(); renderForm(); }
@@ -1190,8 +1172,13 @@ function segWav(f32,rate){ const ratio=rate/16000, n=Math.floor(f32.length/ratio
 function recSlice(R,from,to){ const out=new Float32Array(Math.max(0,to-from)); let o=0;
   for(const c of R.chunks){ const cs=c.at, ce=c.at+c.d.length; if(ce<=from||cs>=to) continue; const a=Math.max(from,cs)-cs, b=Math.min(to,ce)-cs; out.set(c.d.subarray(a,b),o); o+=b-a; }
   return out.subarray(0,o); }
+let oneStarting=false;
 async function oneMic(){
   if(oneRec){ oneStop("tap"); return; }
+  if(oneStarting) return; oneStarting=true;
+  try{ await oneMicStart(); } finally { oneStarting=false; }
+}
+async function oneMicStart(){
   if(!geminiKey()){ toast("먼저 AI 키를 넣어 주세요"); setGeminiKey(); return; }
   if(inApp()){ showInAppBanner(); toast("카톡 안에서는 마이크가 막혀요. 사파리로 열어 주세요"); return; }
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ toast("이 브라우저는 마이크를 못 써요 (사파리로 열어 주세요)"); return; }
@@ -1441,7 +1428,7 @@ function applyOneVoice(res){
     if(JSON.stringify(st.draft)!==before) oneUndo.push(before);
   }
   if(oneUndo.length>30) oneUndo.shift();
-  saveDB(); renderOne(); if(viewMode==="form") renderForm();
+  st.draftDay=todayStr(); saveDB(); renderOne(); if(viewMode==="form") renderForm();
   const amb=[], none=[], again=[]; miss.forEach(w=>{ const hit=findItemByName(w); if(hit){ if(!done.some(x=>x.startsWith(hit.name))) again.push(hit.name); return; }
     const c=partialMatches(w); if(c.length>1) amb.push(w+"? ("+c.slice(0,4).map(i=>i.name).join("/")+(c.length>4?"…":"")+")"); else none.push(w); });
   const msg=(heard?'🎤 "'+heard+'"\n':'')+(done.length?"→ "+done.join(" · "):"→ 바뀐 것 없음")+(window.lastAIms?"  ("+(window.lastAIms/1000).toFixed(1)+"초)":"")
@@ -2048,7 +2035,7 @@ function fillOrderText(h){ /* (링크) */
   v.active=si; const st=v.stores[si];
   const items=[]; st.template.forEach(c=>c.forEach(g=>g.items.forEach(it=>items.push(it))));
   const norm=t=>String(t).replace(/\s/g,"").toLowerCase();
-  st.draft={}; const miss=[];
+  st.draft={}; st.draftDay=todayStr(); const miss=[];
   rows.forEach(([name,q])=>{ const it=items.find(i=>i.name===name)||items.find(i=>norm(i.name)===norm(name)); if(it&&q) st.draft[it.id]=q; else if(!it) miss.push(name); });
   saveDB(); openVendor(vi);
   if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&$('#dpick')){ $('#dpick').value=date; renderForm(); renderOne(); }
