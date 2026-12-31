@@ -912,6 +912,11 @@ function qtyCore(s){   // 붙여 쓴 글 맨 앞의 "수(+단위)(+반)". 수 �
 }
 /* --- 수량 정리: "한박스"→"1박스", "삼백그램"→"300g", "냉장 두 팩"→"냉장 2팩", "냉동"→"냉동" (말로 된 요청은 그대로) --- */
 function normalizeQty(raw){
+  const parts=String(raw||"").split(/\s*(?:,|，|\/|그리고)\s*/).filter(x=>x.trim());
+  if(parts.length>1) return parts.map(normalizeQty1).join(", ");   // 하나는 냉장, 하나는 냉동 → "냉장 1, 냉동 1"
+  return normalizeQty1(raw);
+}
+function normalizeQty1(raw){
   const t=String(raw||"").trim().replace(/(만|요|씩|정도|쯤|이요|주세요|줘요|줘|추가|더)+$/,"").trim(); if(!t) return "1";
   const toks=t.split(/\s+/);
   for(let i=0;i<toks.length;i++){ const q=qtyCore(toks.slice(i).join(""));
@@ -1485,6 +1490,7 @@ async function sendOneVoice(blob){
    +'- "방금 거 취소", "아까 그거 취소", "되돌려" → undo:true, changes는 [].\n'
    +'- "전부 취소", "처음부터", "다 지워" → clear:true, changes는 [].\n'
    +'- 수량 대신 또는 수량과 함께 말한 상태·요청(냉동, 냉장, 생물, 손질, 슬라이스, 큰 거, 작은 거 등)은 qty에 그대로 같이 적어라. 예: "늑간 냉동" → qty "냉동", "살치살 냉장 두 팩" → qty "냉장 2팩".\n'
+   +'- 한 품목을 나눠서 말하면(예: "늑간 하나는 냉장, 하나는 냉동", "늑간 냉장 두 개 냉동 한 개") changes에 한 줄로 합쳐 qty에 쉼표로 적어라 → qty "냉장 1, 냉동 1" / "냉장 2개, 냉동 1개".\n'
    +'- 실제로 말한 품목만 넣어라. 소리가 잡음뿐이거나 잘 안 들리면 목록에 있다고 아무 품목이나 넣지 말고 changes는 []로 둬라.\n'
    +'- 알아들을 수 없으면 changes는 [], heard에 들린 대로.\n\n'
    +'[품목목록] '+items.map(i=>i.name).join(", ")+'\n[현재발주] '+JSON.stringify(cur);
@@ -1545,7 +1551,7 @@ function findItemByName0(name){
 }
 function applyOneVoice(res){
   const A=ovA(); const before=JSON.stringify(A.snap()); const heard=String(res.heard||"").trim();
-  const done=[], miss=(Array.isArray(res.unknown)?res.unknown:[]).map(String).filter(Boolean), held=[];
+  const done=[], miss=(Array.isArray(res.unknown)?res.unknown:[]).map(String).filter(Boolean), held=[], batchSet={};
   const proof=(res._plain!=null&&String(res._plain).trim())?String(res._plain):heard;   // 목록 없이 받아쓴 글 우선, 없으면 AI가 들은 글
   if(res.clear&&!/(전부|전체|모두|다\s*지워|다\s*취소|처음부터|싹\s*다)/.test(proof+" "+heard)) res.clear=false;
   if(res.undo&&!/(방금|아까|되돌|취소|그거|원래대로)/.test(proof+" "+heard)) res.undo=false;
@@ -1562,7 +1568,9 @@ function applyOneVoice(res){
       const nq=q?(normalizeQty(q)||q):A.defQty, base=(had==="✓")?"1":had;
       if(op==="add"&&had){ const r=qtyAdd(base,q?nq:"1",1); A.set(it.id,r); done.push(it.name+" "+r); return; }
       if(op==="sub"){ if(!had){ done.push(it.name+"(원래 없음)"); return; } const r=qtyAdd(base,q?nq:"1",-1); if(!r){ A.del(it.id); done.push(it.name+" ✕"); } else { A.set(it.id,r); done.push(it.name+" "+r); } return; }
-      A.set(it.id,nq); done.push(it.name+(nq==="✓"?" ✓":" "+nq)); });
+      if(batchSet[it.id]&&batchSet[it.id]!==nq&&nq!=="✓"){ const merged=batchSet[it.id]+", "+nq; A.set(it.id,merged); batchSet[it.id]=merged;
+        const k=done.findIndex(x=>x.startsWith(it.name+" ")); if(k>=0) done.splice(k,1); done.push(it.name+" "+merged); return; }
+      batchSet[it.id]=nq; A.set(it.id,nq); done.push(it.name+(nq==="✓"?" ✓":" "+nq)); });
     if(JSON.stringify(A.snap())!==before) oneUndo.push(before);
   }
   if(oneUndo.length>30) oneUndo.shift();
