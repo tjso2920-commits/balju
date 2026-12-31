@@ -86,6 +86,8 @@
   .ov-mic.on{background:#e04747;}
   .ov-share{background:#1fa85a; color:#fff;}
   .ov-chg{background:#ffb020; color:#111;}
+  .ov-live{position:absolute; left:8px; right:8px; top:calc(env(safe-area-inset-top) + 54px); z-index:5; background:rgba(17,17,17,.88); color:#fff; border-radius:12px; padding:8px 12px; font-size:18px; font-weight:800; line-height:1.4; word-break:keep-all; pointer-events:none;}
+  .ov-live small{display:block; font-size:13px; font-weight:700; color:#9fd0ff; margin-bottom:2px;}
   .chgtext{white-space:pre-wrap; background:#f6f7f9; border:1px solid #d5d9e0; border-radius:10px; padding:12px; font-size:16px; line-height:1.6; margin:8px 0; user-select:text; -webkit-user-select:text;}
   .catbar{display:flex; gap:6px; flex-basis:100%;}
   .catbar button{flex:1; min-height:44px; background:#fff; border:1px solid #c7ccd4; color:#334; border-radius:10px; font-size:14px; font-weight:800;}
@@ -1145,7 +1147,7 @@ function renderOne(){
   const ctlInCol=spare>=(chgBtn?166:116);
   if(!ctlInCol){ H-=64; rh=Math.max(15,Math.min(28,fit(H))); }
   const fs=Math.max(10,Math.min(15,rh*0.58));
-  const ctl=`<button class="ov-mic" id="ovMic" onclick="oneMic()">${aiRecording?"🔴 듣는 중\n누르면 끝":"🎤 말하기"}</button>
+  const ctl=`<button class="ov-mic" id="ovMic" onclick="oneMic()">${(aiRecording||oneRec)?"🔴 듣는 중\n누르면 끝":"🎤 말하기"}</button>
     ${chgBtn?`<button class="ov-chg" onclick="showChangeSheet()">💬 추가·취소 글</button>`:''}
     <button class="ov-share" onclick="oneShare()">📤 카톡 공유</button>`;
   cols.forEach((c,i)=>{
@@ -1158,13 +1160,76 @@ function renderOne(){
     board.appendChild(col);
   });
   if(!ctlInCol){ const bar=document.createElement('div'); bar.className="ov-bar"; bar.innerHTML=ctl; o.appendChild(bar); }
+  if(oneLiveText) showLive(oneLiveText,oneLiveSub);
 }
 window.addEventListener('resize',()=>{ if(oneOpen()) renderOne(); });
-function oneMic(){
-  // 아이폰은 버튼 누른 순간에 오디오를 켜야 해서 여기서 먼저 만듦
-  if(!aiRecording){ try{ const AC=window.AudioContext||window.webkitAudioContext; if(AC){ if(!ovAC) ovAC=new AC(); if(ovAC.state==="suspended") ovAC.resume(); } }catch(e){} }
-  toggleAIVoice(sendOneVoice);
+/* ===== 실시간 받아쓰기: 말하는 동안 들은 만큼 계속 보내서 글자를 바로바로 보여주고, 말이 끝나면 최종으로 표에 넣음 ===== */
+let oneRec=null, oneLiveText="", oneLiveSub="";
+function showLive(t,sub){ oneLiveText=t; oneLiveSub=sub||""; const o=$('#oneview'); if(!o) return; let el=$('#ovLive');
+  if(!el){ el=document.createElement('div'); el.id="ovLive"; el.className="ov-live"; o.appendChild(el); }
+  el.innerHTML=(sub?`<small>${esc(sub)}</small>`:"")+esc(t); }
+function hideLive(){ oneLiveText=""; oneLiveSub=""; const el=$('#ovLive'); if(el) el.remove(); }
+function recWav(R){
+  const all=new Float32Array(R.len); let o=0; R.bufs.forEach(b=>{ all.set(b,o); o+=b.length; });
+  const ratio=R.rate/16000, n=Math.floor(all.length/ratio), out=new Float32Array(n);
+  for(let i=0;i<n;i++){ const s0=Math.floor(i*ratio), s1=Math.min(all.length,Math.floor((i+1)*ratio)); let sum=0; for(let j=s0;j<s1;j++) sum+=all[j]; out[i]=sum/Math.max(1,s1-s0); }
+  return encodeWav(out,16000);
 }
+async function oneMic(){
+  if(oneRec){ oneStop("tap"); return; }
+  if(!geminiKey()){ toast("먼저 AI 키를 넣어 주세요"); setGeminiKey(); return; }
+  if(inApp()){ showInAppBanner(); toast("카톡 안에서는 마이크가 막혀요. 사파리로 열어 주세요"); return; }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ toast("이 브라우저는 마이크를 못 써요 (사파리로 열어 주세요)"); return; }
+  const AC=window.AudioContext||window.webkitAudioContext; if(!AC){ toast("이 브라우저는 음성 처리를 못 해요"); return; }
+  try{ if(!ovAC) ovAC=new AC(); if(ovAC.state==="suspended") ovAC.resume(); }catch(e){}   // 아이폰은 누른 순간에 켜야 함
+  let stream; try{ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}); }
+  catch(e){ toast(e&&e.name==="NotAllowedError"?"마이크가 '차단'됨. 설정에서 마이크를 허용해 주세요":"마이크를 '허용'해야 해요"); return; }
+  const ac=ovAC; try{ if(ac.state!=="running") await ac.resume(); }catch(e){}
+  const src=ac.createMediaStreamSource(stream), proc=ac.createScriptProcessor(4096,1,1);
+  const R={ac,stream,src,proc,bufs:[],len:0,rate:ac.sampleRate,floor:0,n:0,spoke:false,quiet:0,busy:false,lastLen:0,ctl:null,seq:0};
+  oneRec=R; aiRecording=false;
+  proc.onaudioprocess=e=>{
+    if(oneRec!==R) return;
+    const d=new Float32Array(e.inputBuffer.getChannelData(0)); R.bufs.push(d); R.len+=d.length;
+    let s=0; for(let i=0;i<d.length;i++) s+=d[i]*d[i]; const rms=Math.sqrt(s/d.length), sec=R.len/R.rate;
+    if(sec<0.35){ R.floor+=rms; R.n++; }
+    else{ const f=R.n?R.floor/R.n:0.005, loud=Math.max(0.02,f*3), quiet=Math.max(0.012,f*1.8);
+      if(rms>loud){ if(!R.spoke) showLive("…","듣는 중"); R.spoke=true; R.quiet=0; }
+      else if(R.spoke&&rms<quiet){ R.quiet+=d.length/R.rate; if(R.quiet>0.8){ oneStop("silence"); return; } }
+      else R.quiet=0; }
+    if(sec>30){ oneStop("max"); return; }
+    if(R.spoke&&!R.busy&&sec>=1.3&&(R.len-R.lastLen)/R.rate>=0.6) onePartial(R);
+  };
+  src.connect(proc); proc.connect(ac.destination);
+  setAI(true); showLive("말하세요","🎤 듣는 중 · 말이 끝나면 자동으로 들어가요");
+}
+async function onePartial(R){
+  R.busy=true; R.lastLen=R.len; const my=++R.seq; const ctl=new AbortController(); R.ctl=ctl;
+  try{
+    const b64=await blobB64(recWav(R));
+    const sec=R.len/R.rate;
+    const body={contents:[{parts:[{text:'이 오디오는 식당 직원이 식자재를 발주하는 한국어 말이다(말하는 중이라 끝이 잘려 있을 수 있다). 들린 말만 그대로 받아써서 한 줄로 출력하라. 품목 이름은 이 목록의 표기를 참고하되 목록을 출력하지는 마라: '+allItems().map(i=>i.name).join(", ")+'\n설명·따옴표 금지. 말소리가 없으면 아무것도 출력하지 마라.'},{inline_data:{mime_type:"audio/wav",data:b64}}]}],generationConfig:{temperature:0}};
+    const key=geminiKey();
+    const one=async x=>{ const b=JSON.parse(JSON.stringify(body)); Object.assign(b.generationConfig,x.gc);
+      const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+x.model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(b),signal:ctl.signal});
+      if(!r.ok) throw new Error("HTTP "+r.status); const j=await r.json();
+      const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("").trim();
+      if(!t) throw new Error("empty"); return t; };
+    let txt=""; try{ txt=await Promise.any(ONE_RACE.map(one)); }catch(e){}
+    if(txt&&txt.length<=sec*14+6&&oneRec===R&&my===R.seq) showLive(txt,"🎤 듣는 중");
+  }catch(e){}
+  finally{ if(R.ctl===ctl) R.busy=false; }
+}
+async function oneStop(reason){
+  const R=oneRec; if(!R) return; oneRec=null;
+  try{ R.proc.onaudioprocess=null; R.src.disconnect(); R.proc.disconnect(); }catch(e){}
+  try{ R.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
+  try{ R.ctl&&R.ctl.abort(); }catch(e){}
+  if(!R.spoke&&R.len/R.rate<1.2){ setAI(false); hideLive(); if(reason==="tap") toast("말소리가 안 들렸어요"); return; }
+  setAI(false,"⏳ 넣는 중"); showLive(oneLiveText&&oneLiveText!=="말하세요"&&oneLiveText!=="…"?oneLiveText:"…","⏳ 표에 넣는 중");
+  try{ await sendOneVoice(recWav(R)); } finally { setAI(false); hideLive(); }
+}
+
 /* 빠르게: 가벼운 모델 두 개에 동시에 묻고 먼저 온 답을 씀 (구글이 바쁠 때 한쪽이 느려도 괜찮게) */
 const ONE_RACE=[
   {model:"gemini-flash-lite-latest", gc:{thinkingConfig:{thinkingLevel:"minimal"}}},
