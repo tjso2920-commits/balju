@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>발주 Faster</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -61,6 +61,8 @@
   .toolbar .date{background:#fff; border:1px solid #c7ccd4; border-radius:8px; padding:7px 9px; font-size:13px;}
   .toolbar .storename{background:#fff; border:1px solid #2f6fe0; border-radius:8px; padding:7px 9px; font-size:14px; font-weight:800; width:110px;}
   .hint{color:#667; font-size:12px; padding:7px 12px 0;}
+  /* 빨리 두 번 눌러도(따닥) 화면이 확대되지 않게. 스크롤·두 손가락 확대는 그대로 */
+  *{touch-action:manipulation;}
   /* 돌쇠 한눈 보기 (폰 한 화면에 전체표 + 음성 발주) */
   #oneview{position:fixed; inset:0; z-index:30; background:#fff; display:flex; flex-direction:column; padding-top:env(safe-area-inset-top); padding-bottom:max(env(safe-area-inset-bottom),16px);}
   #oneview.hide{display:none;}
@@ -351,6 +353,12 @@ function toast(m){const t=$('#toast'); t.textContent=m; t.classList.add('on');
   if(toastTimer) clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>t.classList.remove('on'),dur);
 }
+/* 따닥(빨리 두 번 누르기): 확대는 위 CSS로 막았고, 대신 두 번째 누름도 진짜로 눌림.
+   창이 뜨거나 닫히거나 화면이 바뀐 직후 0.35초 안의 누름은 무시 (새 창 버튼이나 밑에 있던 칸이 잘못 눌리지 않게) */
+let tapGuardUntil=0;
+function tapGuard(){ if(window.__noTapGuard) return; tapGuardUntil=performance.now()+350; }
+document.addEventListener('click',e=>{ if(e.isTrusted&&performance.now()<tapGuardUntil){ e.stopImmediatePropagation(); e.preventDefault(); } },true);
+try{ new MutationObserver(ms=>{ for(const r of ms) for(const n of [...r.addedNodes,...r.removedNodes]) if(n.nodeType===1&&n.classList.contains('modal')){ tapGuard(); return; } }).observe(document.body,{childList:true}); }catch(e){}
 function todayStr(){const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 const DOW=['일','월','화','수','목','금','토'];
 function fmtDate(ds){if(!ds)return''; const p=ds.split('-').map(Number); const dt=new Date(p[0],p[1]-1,p[2]); return ds+' ('+DOW[dt.getDay()]+')';}
@@ -616,7 +624,7 @@ function closeSashimiNotice(){const m=$('#sashimiNoticeModal'); if(m){if(m._clos
 function addVendor(){const nm=prompt("새 발주처 이름"); if(!nm)return;
   DB.vendors.push({id:uid(),name:nm.trim(),active:0,stores:DEFAULT_STORES.map(s=>({id:uid(),name:s,template:defaultTemplate(),draft:{},history:{}}))});
   saveDB(); renderHome();}
-function goHome(){viewMode="form"; showVoiceFabs(false); hideOne(); if(DB.lastOne){ delete DB.lastOne; saveDB(); } $('#sheet').classList.add('hide'); $('#textsheet').classList.add('hide'); $('#boardsheet').classList.add('hide'); $('#home').classList.remove('hide'); renderHome();}
+function goHome(){tapGuard(); viewMode="form"; showVoiceFabs(false); hideOne(); if(DB.lastOne){ delete DB.lastOne; saveDB(); } $('#sheet').classList.add('hide'); $('#textsheet').classList.add('hide'); $('#boardsheet').classList.add('hide'); $('#home').classList.remove('hide'); renderHome();}
 
 /* 시트 */
 function showVoiceFabs(on){ const f=$('#voicefabs'); if(f) f.classList.toggle('hide',!on); }
@@ -1208,7 +1216,7 @@ function ovA(){
   };
 }
 function oneOpen(){ const o=$('#oneview'); return !!(o&&!o.classList.contains('hide')); }
-function showOne(){ const o=$('#oneview'); if(!o) return; try{ DB.lastOne={at:Date.now(),vid:V().id}; saveDB(); }catch(e){}
+function showOne(){ const o=$('#oneview'); if(!o) return; tapGuard(); try{ DB.lastOne={at:Date.now(),vid:V().id}; saveDB(); }catch(e){}
   const dp=$('#dpick'), today=todayStr(); if(!ovIsText()&&dp&&dp.value&&dp.value<today) dp.value=today;
   o.classList.remove('hide'); document.body.classList.add('ov'); showVoiceFabs(false); renderOne();
   oneCheckOld();
@@ -1220,7 +1228,7 @@ function oneCheckOld(){   // 지난 날 적어둔 발주가 남아 있으면 지
 function oneClear(){ const A=ovA(); if(!confirm(A.name+" "+A.storeName()+" 체크한 것 전부 지울까요?")) return; A.clearAll(); delete A.meta().sent; oneUndo=[]; saveDB(); renderOne(); A.after(); toast("전부 지움"); }
 function hideOne(){ if(oneRec) oneStop("cancel"); const o=$('#oneview'); if(o) o.classList.add('hide'); document.body.classList.remove('ov'); }
 document.addEventListener('visibilitychange',()=>{ if(document.hidden&&oneRec) oneStop(oneRec.spoke?"hidden":"cancel"); });
-function onePaper(){ ovA().paper(); }
+function onePaper(){ tapGuard(); ovA().paper(); }
 function oneDate(){ return ovIsText()?todayStr():(($('#dpick')&&$('#dpick').value)||todayStr()); }
 function oneSetDate(v){ if($('#dpick')) $('#dpick').value=v; renderForm(); renderOne(); }
 function oneSetStore(i){ if(oneRec) oneStop("cancel"); ovA().setStore(i); saveDB(); oneUndo=[]; renderOne(); oneCheckOld(); }
@@ -1292,7 +1300,7 @@ function oneEdit(id,mode){
   m.onclick=e=>{ if(e.target===m) m.remove(); };   // 바깥 누르면 저장 안 하고 닫기
   document.body.appendChild(m);
   const changed=()=>{ saveDB(); renderOne(); A.after(); };
-  const drawEdit=(preset,note)=>{
+  const drawEdit=(preset,note)=>{ tapGuard();
     m.innerHTML=`<div class="card"><div class="oe-sub" id="oeSub"></div><div class="oe-name" id="oeName"></div>${note?`<div class="oe-note">${esc(note)}</div>`:''}
       <input id="oeIn" class="oe-in" type="text" inputmode="text" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="수량 (예: 2, 1박스, 냉장 1)">
       <div class="oe-row"><button id="oeMinus">−1</button><button id="oePlus">+1</button>${A.kind==="text"?'<button id="oeCheck">✓ 체크만</button>':''}<button id="oeDel" class="del">✕ 빼기</button></div>
@@ -1324,7 +1332,7 @@ function oneEdit(id,mode){
     inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); save(); m.remove(); } };
     load(); if(preset) inp.value=preset; inp.focus(); try{ inp.select(); }catch(e){}
   };
-  const drawForm=fm=>{   // fm: "add" 새 품목 넣기 · "ren" 이름 바꾸기
+  const drawForm=fm=>{ tapGuard();   // fm: "add" 새 품목 넣기 · "ren" 이름 바꾸기
     const it=list[idx]||null, cats=A.catChoices; let cat=it?A.catOf(it):(cats?"gj":""), picked=false, chipQty="";
     const chips=(fm==="add"&&oneMissKey===A.key)?oneMissing.filter(x=>!A.items().some(i=>normMatch(i.name)===normMatch(x.name))):[];
     m.innerHTML=`<div class="card"><div class="oe-sub">${esc(A.name+" · "+A.storeName())}</div>
@@ -1382,10 +1390,10 @@ function segWav(f32,rate){ const ratio=rate/16000, n=Math.floor(f32.length/ratio
 function recSlice(R,from,to){ const out=new Float32Array(Math.max(0,to-from)); let o=0;
   for(const c of R.chunks){ const cs=c.at, ce=c.at+c.d.length; if(ce<=from||cs>=to) continue; const a=Math.max(from,cs)-cs, b=Math.min(to,ce)-cs; out.set(c.d.subarray(a,b),o); o+=b-a; }
   return out.subarray(0,o); }
-let oneStarting=false;
+let oneStarting=false, oneMicAt=0;
 async function oneMic(){
-  if(oneRec){ oneStop("tap"); return; }
-  if(oneStarting) return; oneStarting=true;
+  if(oneRec){ if(performance.now()-oneMicAt<700) return; oneStop("tap"); return; }   // 따닥 눌러도 켜자마자 꺼지지 않게
+  if(oneStarting) return; oneStarting=true; oneMicAt=performance.now();
   try{ await oneMicStart(); } finally { oneStarting=false; }
 }
 async function oneMicStart(){
