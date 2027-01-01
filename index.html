@@ -821,7 +821,18 @@ function openShare(url,filename){
   const file=shareFile(url);   // 미리 만들어 둠 (누르자마자 공유창이 뜨게)
   m.querySelector('#sh').onclick=()=>shareImage(url,filename,file);
   const cp=m.querySelector('#cp'); if(cp) cp.onclick=()=>copyImage(url);
-  m.querySelector('#dl').onclick=()=>{const a=document.createElement('a'); a.download=filename; a.href=url; a.click(); toast("사진 저장됨"); if(window._afterShare){ window._afterShare(); window._afterShare=null; }};
+  m.querySelector('#dl').onclick=()=>{ if(isIOS()){ openSaveGuide(url,true); return; } const a=document.createElement('a'); a.download=filename; a.href=url; a.click(); toast("사진 저장됨"); if(window._afterShare){ window._afterShare(); window._afterShare=null; }};
+  document.body.appendChild(m);
+}
+/* 아이폰은 웹에서 사진 앱에 바로 저장할 수 없음(다운로드는 사진 앱에 안 들어감) → 사진을 길게 눌러 저장·복사하는 창 */
+function openSaveGuide(url,order){
+  const m=document.createElement('div'); m.className="modal"; m.id="saveGuide";
+  m.innerHTML=`<div class="card"><h3 style="font-size:20px;line-height:1.5">👇 아래 사진을 <span style="color:#d40000">길게 꾹</span> 누르세요</h3>
+    <div style="font-size:15px;font-weight:700;line-height:1.6;margin-bottom:10px">• <b>사진 앱에 저장</b> → 카톡에서 사진으로 보내기<br>• <b>복사</b> → 카톡방 입력칸에 붙여넣기</div>
+    <img src="${url}" style="-webkit-touch-callout:default" alt="발주 사진">
+    <div class="mrow">${order?'<button class="btn ok" id="sgSent" style="flex:1;min-height:52px">✓ 카톡에 보냈어요</button>':''}<button class="btn" id="sgClose" style="flex:1;min-height:52px">닫기</button></div></div>`;
+  m.querySelector('#sgClose').onclick=()=>m.remove();
+  const k=m.querySelector('#sgSent'); if(k) k.onclick=()=>{ if(window._afterShare){ window._afterShare(); window._afterShare=null; } m.remove(); toast("보낸 것으로 표시했어요"); };   // 이 뒤로 바뀐 것만 '추가·취소 글'에 나옴
   document.body.appendChild(m);
 }
 /* 카톡에 넘기는 파일: 어떤 앱이든 잘 받는 JPG + 영문 이름. (변환이 안 되면 PNG 그대로) */
@@ -838,7 +849,7 @@ async function copyImage(url){
   try{ await navigator.clipboard.write([new ClipboardItem({"image/png":dataBlob(url)})]);
     if(window._afterShare){ window._afterShare(); window._afterShare=null; }
     toast("사진 복사됨 · 카톡방 입력칸을 길게 눌러 붙여넣기 하세요"); }
-  catch(e){ toast("복사가 안 됐어요. 💾 사진 저장 후 카톡에서 사진으로 보내 주세요"); }
+  catch(e){ if(isIOS()) openSaveGuide(url,true); else toast("복사가 안 됐어요. 💾 사진 저장 후 카톡에서 사진으로 보내 주세요"); }
 }
 async function shareImage(url,filename,filePromise){
   try{
@@ -846,6 +857,7 @@ async function shareImage(url,filename,filePromise){
     if(navigator.canShare && navigator.canShare({files:[file]})){
       await navigator.share({files:[file]});
       if(window._afterShare){ window._afterShare(); window._afterShare=null; }
+    }else if(isIOS()){ openSaveGuide(url,true);
     }else{
       const a=document.createElement('a'); a.download=filename; a.href=url; a.click();
       if(window._afterShare){ window._afterShare(); window._afterShare=null; }
@@ -2258,6 +2270,7 @@ function boardBlob(cb){ const c=renderBoardCanvas(true); if(!c){toast("생성 �
 function boardFileName(){ return "발주_"+(VB().storeNames[VB().activeStore]||"board")+".png"; }
 function boardSave(){
   const items=VB().lines.filter(l=>(l.text||"").trim()); if(!items.length){ toast("품목을 먼저 입력해줘"); return; }
+  if(isIOS()){ const c=renderBoardCanvas(true); if(!c){ toast("생성 실패"); return; } openSaveGuide(c.toDataURL("image/png")); return; }
   boardBlob(b=>{ const url=URL.createObjectURL(b); const a=document.createElement('a'); a.href=url; a.download=boardFileName(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),5000); toast("이미지 저장됨"); });
 }
 async function boardShare(){
