@@ -810,20 +810,39 @@ function openShare(url,filename){
   const m=document.createElement('div'); m.className="modal";
   m.innerHTML=`<div class="card"><h3>${esc(filename)}</h3><img src="${url}">
     <div class="mrow"><button class="btn ok bigshare" id="sh">📤 공유하기 (카톡으로)</button></div>
+    ${canCopyImg()?`<div class="mrow"><button class="btn acc bigshare" id="cp">📋 사진 복사 (카톡방에 붙여넣기)</button></div>
+    <div class="hint" style="padding:6px 2px 0">카톡이 '전송 실패'라고 하면 → 사진 복사 → 카톡방 입력칸 길게 눌러 붙여넣기</div>`:''}
     <div class="mrow">
-      <button class="btn" id="dl">💾 사진 저장</button>
-      <button class="btn ghost" id="cl">닫기</button>
+      <button class="btn" id="dl" style="min-height:48px">💾 사진 저장</button>
+      <button class="btn ghost" id="cl" style="min-height:48px">닫기</button>
     </div></div>`;
   m.onclick=e=>{if(e.target===m)m.remove();};
   m.querySelector('#cl').onclick=()=>m.remove();
-  m.querySelector('#sh').onclick=()=>shareImage(url,filename);
+  const file=shareFile(url);   // 미리 만들어 둠 (누르자마자 공유창이 뜨게)
+  m.querySelector('#sh').onclick=()=>shareImage(url,filename,file);
+  const cp=m.querySelector('#cp'); if(cp) cp.onclick=()=>copyImage(url);
   m.querySelector('#dl').onclick=()=>{const a=document.createElement('a'); a.download=filename; a.href=url; a.click(); toast("사진 저장됨"); if(window._afterShare){ window._afterShare(); window._afterShare=null; }};
   document.body.appendChild(m);
 }
-async function shareImage(url,filename){
+/* 카톡에 넘기는 파일: 어떤 앱이든 잘 받는 JPG + 영문 이름. (변환이 안 되면 PNG 그대로) */
+function dataBlob(url){ const [h,d]=url.split(","), b=atob(d), a=new Uint8Array(b.length); for(let i=0;i<b.length;i++) a[i]=b.charCodeAt(i); return new Blob([a],{type:h.slice(5).split(";")[0]}); }
+async function shareFile(url){
+  const name="order_"+Date.now();
+  try{ const im=new Image(); im.src=url; await im.decode(); const c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight;
+    const x=c.getContext('2d'); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0);
+    const j=await new Promise(r=>c.toBlob(r,"image/jpeg",.9)); if(j&&j.type==="image/jpeg") return new File([j],name+".jpg",{type:"image/jpeg"}); }catch(e){}
+  return new File([dataBlob(url)],name+".png",{type:"image/png"});
+}
+function canCopyImg(){ return !!(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write); }
+async function copyImage(url){
+  try{ await navigator.clipboard.write([new ClipboardItem({"image/png":dataBlob(url)})]);
+    if(window._afterShare){ window._afterShare(); window._afterShare=null; }
+    toast("사진 복사됨 · 카톡방 입력칸을 길게 눌러 붙여넣기 하세요"); }
+  catch(e){ toast("복사가 안 됐어요. 💾 사진 저장 후 카톡에서 사진으로 보내 주세요"); }
+}
+async function shareImage(url,filename,filePromise){
   try{
-    const blob=await (await fetch(url)).blob();
-    const file=new File([blob],filename,{type:"image/png"});
+    const file=await (filePromise||shareFile(url));
     if(navigator.canShare && navigator.canShare({files:[file]})){
       await navigator.share({files:[file]});
       if(window._afterShare){ window._afterShare(); window._afterShare=null; }
@@ -2245,7 +2264,7 @@ async function boardShare(){
   const items=VB().lines.filter(l=>(l.text||"").trim()); if(!items.length){ toast("품목을 먼저 입력해줘"); return; }
   if(inApp()){ showInAppBanner(); toast("카톡 안에서는 공유가 막혀요. 위 '"+recommendedBrowser()+"로 열기' 버튼을 눌러줘"); return; }
   boardBlob(async b=>{
-    const file=new File([b],boardFileName(),{type:"image/png"});
+    const file=new File([b],"order_"+Date.now()+".png",{type:"image/png"});   // 영문 이름 (카톡 공유 실패 방지)
     if(navigator.canShare&&navigator.canShare({files:[file]})){
       try{ await navigator.share({files:[file]}); }
       catch(e){ if(e&&e.name!=="AbortError") toast("공유가 취소됐어"); }
